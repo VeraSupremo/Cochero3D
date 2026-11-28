@@ -1,18 +1,42 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
 
+/// <summary>
+/// Controlador principal del carruaje (Caballos + Carroza).
+/// Controla la aceleración arcade por etapas (Espacio), frenado (S), derrape (Shift),
+/// adaptación continua a desniveles y pendientes del terreno (gradiente),
+/// prevención de volcamientos, detección de caídas a zanjas/abismos con retorno a la
+/// última posición segura y efecto de 3 parpadeos por daño.
+/// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class CrazyCarriageController : MonoBehaviour
 {
     public enum MovementStage { Detenido, Lento, Medio, GalopeRapido }
 
+    // =========================================================================
+    // 1. REFERENCIAS DEL CARRUAJE
+    // =========================================================================
+
     [Header("Referencias del Carruaje (Auto-detectadas)")]
+    [Tooltip("Punto de enganche donde la carroza se conecta a los caballos")]
     public Transform hitchPoint;
+
+    [Tooltip("Objeto visual de la carroza (si se deja vacío, busca 'Carroza' en la jerarquía)")]
     public Transform carrozaTransform;
+
+    [Tooltip("Distancia que mantiene la carroza detrás del punto de enganche")]
     public float hitchDistance = 2.8f;
+
+    [Tooltip("Velocidad con la que la carroza sigue el giro de los caballos")]
     public float carriageFollowSpeed = 6.0f;
+
+    // =========================================================================
+    // 2. PROGRESION Y VELOCIDADES
+    // =========================================================================
 
     [Header("Progresión y Aceleración (Espacio)")]
     public float inputWindowTime = 1.5f;
@@ -46,6 +70,62 @@ public class CrazyCarriageController : MonoBehaviour
     [Tooltip("Qué tan lento recupera la línea la carroza durante el derrape")]
     public float carriageDriftFollowSpeed = 2.5f;
 
+    // =========================================================================
+    // 3. ADAPTACION AL TERRENO Y DESNIVELES (GRADIENTE)
+    // =========================================================================
+
+    [Header("Adaptación al Terreno y Desniveles (Gradiente)")]
+    [Tooltip("Capas físicas consideradas como suelo / terreno (por defecto Everything)")]
+    public LayerMask capaTerreno = ~0;
+
+    [Tooltip("Distancia máxima del raycast hacia abajo para encontrar el suelo")]
+    public float distanciaRaycastSuelo = 15.0f;
+
+    [Tooltip("Altura de los caballos respecto al suelo detectado (0 = se auto-calibra al iniciar)")]
+    public float alturaCaballosSobreSuelo = 0f;
+
+    [Tooltip("Altura de la carroza respecto al suelo detectado (1.0 = nivelada con los caballos)")]
+    public float alturaCarrozaSobreSuelo = 1.0f;
+
+    [Tooltip("Velocidad con la que el carruaje sube o baja verticalmente para copiar el desnivel")]
+    public float velocidadAjusteAltura = 14.0f;
+
+    [Tooltip("Velocidad con la que los caballos y la carroza se inclinan según el gradiente (pendiente)")]
+    public float velocidadAlineacionPendiente = 9.0f;
+
+    [Tooltip("Ángulo máximo de pendiente en grados que se permite subir o bajar sin perder tracción")]
+    public float anguloMaximoPendiente = 50.0f;
+
+    [Tooltip("Distancia hacia adelante (en metros) para anticipar rampas y pendientes antes del impacto frontal")]
+    public float distanciaAnticipacionFrontal = 1.8f;
+
+    // =========================================================================
+    // 4. PREVENCION DE VOLCAMIENTO Y RESCATE DE ZANJAS (RESPAWN Y PARPADEO)
+    // =========================================================================
+
+    [Header("Prevención de Volcamiento y Rescate de Zanjas")]
+    [Tooltip("Si está activo, el sistema auto-endereza el vehículo para que sea imposible voltearse en conducción normal")]
+    public bool autoEnderezar = true;
+
+    [Tooltip("Altura Y mínima en el mapa: si caes a una zanja o abismo por debajo de este valor, se activa el rescate")]
+    public float alturaCaidaZanja = -50.0f;
+
+    [Tooltip("Tiempo máximo en segundos que el carruaje puede estar en el aire sin tocar suelo antes de activar el rescate")]
+    public float tiempoMaximoEnAire = 2.0f;
+
+    [Tooltip("Intervalo en segundos para registrar un punto seguro sobre el camino")]
+    public float intervaloGuardadoPosicionSegura = 1.2f;
+
+    [Tooltip("Cantidad de veces que parpadean los caballos y la carroza al recibir daño por caída o vuelco")]
+    public int cantidadParpadeosDano = 3;
+
+    [Tooltip("Duración de cada fase de parpadeo (segundos apagado / segundos encendido)")]
+    public float duracionParpadeo = 0.15f;
+
+    // =========================================================================
+    // 5. ESTADO ACTUAL (LECTURA)
+    // =========================================================================
+
     [Header("Estado Actual (Lectura)")]
     public MovementStage currentStage = MovementStage.Detenido;
     public float currentSpeed;
@@ -53,6 +133,13 @@ public class CrazyCarriageController : MonoBehaviour
     public bool isBraking;
     public int spacePressCount;
 
+    [Tooltip("Indica si el vehículo está tocando el suelo")]
+    public bool enContactoConSuelo = true;
+
+    [Tooltip("Indica si actualmente se está ejecutando el efecto de respawn y parpadeo")]
+    public bool estaRespawnando = false;
+
+    // Variables internas de control
     private Rigidbody rb;
     private float targetMaxSpeed;
     private float lastInputTime;
@@ -64,7 +151,23 @@ public class CrazyCarriageController : MonoBehaviour
     private Vector3 currentMoveDirection;
     private Quaternion currentCarriageRot;
     private Quaternion carriageRotationOffset = Quaternion.identity;
-    private float initialCarriageY;
+    private float offsetRealCaballosY = 0f;
+    private float offsetRealCarrozaY = 0f;
+    private float currentYaw = 0f;
+
+    // Variables de rescate y última posición segura
+    private Vector3 ultimaPosicionSeguraCaballos;
+    private Quaternion ultimaRotacionSeguraCaballos;
+    private Vector3 ultimaPosicionSeguraCarroza;
+    private Quaternion ultimaRotacionSeguraCarroza;
+    private float timerGuardadoSeguro = 0f;
+    private float timerEnAire = 0f;
+    private float timerVolcado = 0f;
+    private Coroutine corrutinaParpadeoActual = null;
+
+    // =========================================================================
+    // INICIALIZACION
+    // =========================================================================
 
     void Awake()
     {
@@ -72,10 +175,37 @@ public class CrazyCarriageController : MonoBehaviour
         rb.useGravity = false;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-        rb.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
+
+        // Congelamos rotaciones físicas directas en el Rigidbody para que nunca
+        // vuelque por un choque físico, controlando la rotación de forma suave y precisa
+        rb.constraints = RigidbodyConstraints.FreezeRotation;
+
+        // Auto-protección: Si Unity deserializó valores en 0 desde escenas existentes
+        VerificarValoresPorDefecto();
 
         remainingSprintUses = maxSprintUses;
         AutoFindReferences();
+    }
+
+    private void OnValidate()
+    {
+        VerificarValoresPorDefecto();
+    }
+
+    private void VerificarValoresPorDefecto()
+    {
+        if (capaTerreno.value == 0) capaTerreno = ~0;
+        if (distanciaRaycastSuelo <= 0.1f) distanciaRaycastSuelo = 15.0f;
+        if (alturaCarrozaSobreSuelo <= 0.01f) alturaCarrozaSobreSuelo = 1.0f;
+        if (velocidadAjusteAltura <= 0.1f) velocidadAjusteAltura = 14.0f;
+        if (velocidadAlineacionPendiente <= 0.1f) velocidadAlineacionPendiente = 9.0f;
+        if (anguloMaximoPendiente <= 1f) anguloMaximoPendiente = 50.0f;
+        if (distanciaAnticipacionFrontal <= 0.1f) distanciaAnticipacionFrontal = 1.8f;
+        if (alturaCaidaZanja > -10f) alturaCaidaZanja = -50.0f;
+        if (tiempoMaximoEnAire <= 0.1f) tiempoMaximoEnAire = 2.0f;
+        if (intervaloGuardadoPosicionSegura <= 0.1f) intervaloGuardadoPosicionSegura = 1.2f;
+        if (cantidadParpadeosDano <= 0) cantidadParpadeosDano = 3;
+        if (duracionParpadeo <= 0.01f) duracionParpadeo = 0.15f;
     }
 
     private void AutoFindReferences()
@@ -96,11 +226,26 @@ public class CrazyCarriageController : MonoBehaviour
     void Start()
     {
         AutoFindReferences();
+        DesactivarColisionesEntreCaballosYCarroza();
+        ConfigurarCollidersParaSubirPendientes();
         SetStage(MovementStage.Detenido);
+
+        currentYaw = transform.eulerAngles.y;
+
+        CalibrarAlturasInicialesSobreSuelo();
 
         if (carrozaTransform != null)
         {
-            initialCarriageY = carrozaTransform.position.y;
+            // Garantizar que la carroza tenga Rigidbody Kinemático para que PhysX
+            // no la trate como un collider estático penetrando el suelo
+            Rigidbody carrozaRb = carrozaTransform.GetComponent<Rigidbody>();
+            if (carrozaRb == null)
+            {
+                carrozaRb = carrozaTransform.gameObject.AddComponent<Rigidbody>();
+            }
+            carrozaRb.isKinematic = true;
+            carrozaRb.useGravity = false;
+            carrozaRb.interpolation = RigidbodyInterpolation.Interpolate;
 
             Vector3 toCarriage = carrozaTransform.position - transform.position;
             toCarriage.y = 0f;
@@ -131,17 +276,119 @@ public class CrazyCarriageController : MonoBehaviour
         {
             currentMoveDirection = GetWorldForward();
         }
+
+        GuardarPosicionSeguraActual();
+    }
+
+    /// <summary>
+    /// Desactiva colisiones físicas entre los colliders de los caballos y la carroza
+    /// para evitar rebotes físicos, atascos o impulsos anómalos.
+    /// </summary>
+    private void DesactivarColisionesEntreCaballosYCarroza()
+    {
+        Collider[] horseColliders = GetComponentsInChildren<Collider>();
+        if (carrozaTransform != null)
+        {
+            Collider[] carriageColliders = carrozaTransform.GetComponentsInChildren<Collider>();
+            foreach (var hc in horseColliders)
+            {
+                foreach (var cc in carriageColliders)
+                {
+                    if (hc != null && cc != null)
+                    {
+                        Physics.IgnoreCollision(hc, cc, true);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ajusta los colliders del vehículo para que no se atasquen en las aristas de las pendientes
+    /// y tengan suficiente despeje del suelo (step offset), permitiendo subir rampas suavemente.
+    /// </summary>
+    private void ConfigurarCollidersParaSubirPendientes()
+    {
+        // Crear material físico sin fricción para que el chasis deslice sobre rampas y desniveles
+        PhysicsMaterial matSinFriccion = new PhysicsMaterial("VehiculoDeslizante")
+        {
+            dynamicFriction = 0.0f,
+            staticFriction = 0.0f,
+            bounciness = 0.0f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+            bounceCombine = PhysicsMaterialCombine.Minimum
+        };
+
+        Collider[] todosLosColliders = GetComponentsInChildren<Collider>();
+        foreach (Collider col in todosLosColliders)
+        {
+            if (col == null || col.isTrigger) continue;
+            col.material = matSinFriccion;
+
+            // Si es un BoxCollider (ej: el bloque 'Caballo'), elevamos la base ligeramente
+            // para que actúe como un 'step offset' (despeje de suelo) y no choque contra el bordillo/rampa
+            if (col is BoxCollider box)
+            {
+                if (box.center.y - (box.size.y * 0.5f) < 0.15f)
+                {
+                    box.center = new Vector3(box.center.x, 0.20f, box.center.z);
+                    box.size = new Vector3(box.size.x, 0.65f, box.size.z);
+                }
+            }
+        }
+
+        if (carrozaTransform != null)
+        {
+            Collider[] collidersCarroza = carrozaTransform.GetComponentsInChildren<Collider>();
+            foreach (Collider col in collidersCarroza)
+            {
+                if (col == null || col.isTrigger) continue;
+                col.material = matSinFriccion;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Configura las alturas exactas de los caballos y de la carroza sobre el suelo.
+    /// Garantiza que la carroza y los caballos queden a la misma altura visual y ninguno quede enterrado.
+    /// </summary>
+    private void CalibrarAlturasInicialesSobreSuelo()
+    {
+        // 1. Caballos: El objeto raíz va sobre el suelo (offset = 0 por defecto)
+        offsetRealCaballosY = (alturaCaballosSobreSuelo > 0.01f) ? alturaCaballosSobreSuelo : 0.0f;
+
+        // 2. Carroza: Su centro visual debe quedar a la misma altura que los caballos (por defecto +1.0m)
+        if (carrozaTransform != null)
+        {
+            if (alturaCarrozaSobreSuelo > 0.01f)
+            {
+                offsetRealCarrozaY = alturaCarrozaSobreSuelo;
+            }
+            else
+            {
+                // Si la escala en Y es 2, el centro del cubo debe estar a +1.0m del suelo para que su base repose sobre la carretera
+                float mitadAltura = carrozaTransform.lossyScale.y * 0.5f;
+                offsetRealCarrozaY = (mitadAltura > 0.1f) ? mitadAltura : 1.0f;
+            }
+        }
     }
 
     public Vector3 GetWorldForward()
     {
-        Vector3 dir = transform.TransformDirection(localForwardAxis);
+        Vector3 fwdLocal = (localForwardAxis.sqrMagnitude > 0.001f) ? localForwardAxis : Vector3.forward;
+        Vector3 dir = Quaternion.Euler(0f, currentYaw, 0f) * fwdLocal;
         dir.y = 0f;
-        return dir.sqrMagnitude > 0.001f ? dir.normalized : transform.forward;
+        return dir.sqrMagnitude > 0.001f ? dir.normalized : (Quaternion.Euler(0f, currentYaw, 0f) * Vector3.forward);
     }
+
+    // =========================================================================
+    // ENTRADA DE TECLADO Y TIMERS (UPDATE)
+    // =========================================================================
 
     void Update()
     {
+        if (Time.timeScale <= 0.0001f || estaRespawnando) return;
+
         bool spacePressed = false;
         turnInput = 0f;
         shiftHeld = false;
@@ -172,7 +419,6 @@ public class CrazyCarriageController : MonoBehaviour
         }
 #endif
 
-        // Solo permitimos acelerar con Espacio si NO estamos frenando con la tecla S
         if (spacePressed && !isBraking)
         {
             spacePressCount++;
@@ -181,17 +427,28 @@ public class CrazyCarriageController : MonoBehaviour
         }
 
         HandleTimers();
+        VerificarCondicionesDeVuelcoOCaida();
     }
+
+    // =========================================================================
+    // FISICA Y MOVIMIENTO EN DESNIVELES (FIXEDUPDATE)
+    // =========================================================================
 
     void FixedUpdate()
     {
+        if (estaRespawnando) return;
+
         HandleMovementAndDrift();
         UpdateCarriageTrailer(false);
     }
 
+    /// <summary>
+    /// Maneja la aceleración, giro horizontal, inclinación sobre el gradiente del terreno (pendiente)
+    /// y ajuste de velocidad vertical para que suba o baje al mismo gradiente de forma estable.
+    /// </summary>
     private void HandleMovementAndDrift()
     {
-        // 1. Calcular velocidad actual (Si mantiene presionada la S, frena con fuerza hacia 0)
+        // 1. Aceleración / Frenado hacia la velocidad objetivo
         if (isBraking)
         {
             currentSpeed = Mathf.MoveTowards(currentSpeed, 0f, brakeRate * Time.fixedDeltaTime);
@@ -203,10 +460,10 @@ public class CrazyCarriageController : MonoBehaviour
             currentSpeed = Mathf.MoveTowards(currentSpeed, targetMaxSpeed, accel * Time.fixedDeltaTime);
         }
 
-        // 2. ¿Está derrapando? (Requiere presionar Shift, estar doblando e ir suficientemente rápido)
+        // 2. Derrape
         isDrifting = shiftHeld && Mathf.Abs(turnInput) > 0.01f && currentSpeed >= minSpeedToDrift;
 
-        // 3. Rotación de los caballos
+        // 3. Giro horizontal del carruaje (Yaw)
         if (Mathf.Abs(turnInput) > 0.01f)
         {
             float turnAngle;
@@ -222,26 +479,375 @@ public class CrazyCarriageController : MonoBehaviour
                 turnAngle = turnInput * turnSpeed * turnMod * Time.fixedDeltaTime;
             }
 
-            Quaternion turnRotation = Quaternion.Euler(0f, turnAngle, 0f);
-            rb.MoveRotation(rb.rotation * turnRotation);
+            currentYaw += turnAngle;
         }
 
-        // 4. Dirección de deslizamiento (Inercia estilo GTA GBA)
-        Vector3 desiredForward = GetWorldForward();
+        // 4. Dirección de avance horizontal deseada
+        Vector3 forwardHorizontal = GetWorldForward();
 
-        if (isDrifting)
+        // Suavizado de la dirección de movimiento (Inercia / Derrape estilo GTA)
+        float factorSlerp = isDrifting ? driftTraction : 12f;
+        currentMoveDirection = Vector3.Slerp(currentMoveDirection, forwardHorizontal, factorSlerp * Time.fixedDeltaTime).normalized;
+
+        // 5. DETECCION DEL TERRENO Y ADAPTACION AL GRADIENTE (DESNIVEL Y RAMPAS)
+        bool haySuelo = ObtenerDatosSuelo(transform.position, out RaycastHit hitSuelo);
+        enContactoConSuelo = haySuelo;
+
+        // Anticipación frontal: detectar si el frente del carruaje (caballos) se aproxima a una subida/pendiente
+        Vector3 posFrontal = transform.position + (forwardHorizontal * distanciaAnticipacionFrontal);
+        bool haySueloFrontal = ObtenerDatosSuelo(posFrontal, out RaycastHit hitFrontal);
+
+        Vector3 normalEfectiva = Vector3.up;
+
+        if (haySuelo)
         {
-            currentMoveDirection = Vector3.Slerp(currentMoveDirection, desiredForward, driftTraction * Time.fixedDeltaTime).normalized;
+            timerEnAire = 0f;
+
+            float anguloSuelo = Vector3.Angle(Vector3.up, hitSuelo.normal);
+            normalEfectiva = (anguloSuelo <= anguloMaximoPendiente) ? hitSuelo.normal : Vector3.up;
+
+            // Altura deseada directamente sobre el suelo detectado bajo el centro
+            float yDeseada = hitSuelo.point.y + offsetRealCaballosY;
+
+            // Si detectamos una subida adelante antes de que el centro llegue a la rampa:
+            if (haySueloFrontal && hitFrontal.point.y > hitSuelo.point.y + 0.05f)
+            {
+                float anguloFrontal = Vector3.Angle(Vector3.up, hitFrontal.normal);
+                if (anguloFrontal <= anguloMaximoPendiente)
+                {
+                    // Mezclamos la normal hacia la de la rampa para empezar a levantar la trompa con antelación
+                    normalEfectiva = Vector3.Slerp(normalEfectiva, hitFrontal.normal, 0.65f).normalized;
+                }
+
+                // Elevamos la altura objetivo anticipadamente en proporción al desnivel frontal
+                float desnivelFrontal = hitFrontal.point.y - hitSuelo.point.y;
+                float factorElevacion = Mathf.Clamp01(desnivelFrontal / 1.5f);
+                float yAnticipada = Mathf.Lerp(hitSuelo.point.y, hitFrontal.point.y, factorElevacion * 0.5f) + offsetRealCaballosY;
+                yDeseada = Mathf.Max(yDeseada, yAnticipada);
+            }
+
+            // Suavizado vertical rápido adaptado a la velocidad actual:
+            // Aseguramos una velocidad vertical de respuesta alta (mínimo 35 m/s o 2.5x la velocidad de marcha)
+            // para que al encarar una cuesta a máxima velocidad nunca se quede rezagado ni se entierre
+            float spdVert = Mathf.Max(velocidadAjusteAltura, Mathf.Max(35.0f, currentSpeed * 2.5f));
+            float newY = Mathf.MoveTowards(rb.position.y, yDeseada, spdVert * Time.fixedDeltaTime);
+            Vector3 posActual = rb.position;
+            posActual.y = newY;
+            rb.position = posActual;
+
+            // Proyectar el vector de velocidad directamente sobre la pendiente para que el Rigidbody
+            // tenga impulso físico ASCENDENTE a lo largo del plano inclinado y no choque horizontalmente contra la rampa
+            Vector3 dirMovimientoSobrePendiente = Vector3.ProjectOnPlane(currentMoveDirection, normalEfectiva).normalized;
+            if (dirMovimientoSobrePendiente.sqrMagnitude < 0.001f)
+            {
+                dirMovimientoSobrePendiente = currentMoveDirection;
+            }
+
+            rb.linearVelocity = dirMovimientoSobrePendiente * currentSpeed;
         }
         else
         {
-            currentMoveDirection = Vector3.Slerp(currentMoveDirection, desiredForward, 12f * Time.fixedDeltaTime).normalized;
+            // Solo si no hay suelo debajo (caída libre / zanja)
+            timerEnAire += Time.fixedDeltaTime;
+
+            Vector3 posActual = rb.position;
+            posActual.y -= 10f * Time.fixedDeltaTime;
+            rb.position = posActual;
+
+            rb.linearVelocity = new Vector3(currentMoveDirection.x * currentSpeed * 0.5f, 0f, currentMoveDirection.z * currentSpeed * 0.5f);
         }
 
-        rb.linearVelocity = new Vector3(currentMoveDirection.x * currentSpeed, 0f, currentMoveDirection.z * currentSpeed);
+        // 6. Orientación de los caballos sobre el gradiente del terreno
+        Vector3 dirSobreGradiente = Vector3.ProjectOnPlane(forwardHorizontal, normalEfectiva).normalized;
+        if (dirSobreGradiente.sqrMagnitude < 0.001f) dirSobreGradiente = forwardHorizontal;
+
+        Vector3 fwdLocal = (localForwardAxis.sqrMagnitude > 0.001f) ? localForwardAxis : Vector3.forward;
+        Quaternion rotacionGradiente = Quaternion.LookRotation(dirSobreGradiente, normalEfectiva);
+        Quaternion localOffset = Quaternion.Inverse(Quaternion.LookRotation(fwdLocal, Vector3.up));
+        Quaternion rotacionObjetivo = rotacionGradiente * localOffset;
+
+        rb.MoveRotation(Quaternion.Slerp(rb.rotation, rotacionObjetivo, velocidadAlineacionPendiente * Time.fixedDeltaTime));
     }
 
-    // Sincroniza las etapas hacia abajo a medida que frenas con la tecla S para que no vuelva a acelerar solo al soltarla
+    /// <summary>
+    /// Actualiza la posición y orientación de la carroza remolcada.
+    /// Sigue la altura del suelo bajo sus propias ruedas y copia el gradiente de la bajada o subida sin desfasarse.
+    /// </summary>
+    private void UpdateCarriageTrailer(bool instant)
+    {
+        if (carrozaTransform == null) return;
+
+        Vector3 horseForward = GetWorldForward();
+        Vector3 anchorPos = (hitchPoint != null && hitchPoint != transform)
+            ? hitchPoint.position
+            : transform.position - (horseForward * 0.5f);
+
+        // 1. Orientación horizontal de arrastre
+        Vector3 dirToHitchPlano = new Vector3(anchorPos.x - carrozaTransform.position.x, 0f, anchorPos.z - carrozaTransform.position.z);
+        Quaternion horseLookRot = Quaternion.LookRotation(new Vector3(horseForward.x, 0f, horseForward.z).normalized, Vector3.up);
+
+        if (instant)
+        {
+            currentCarriageRot = horseLookRot;
+        }
+        else
+        {
+            Quaternion pullRot = (dirToHitchPlano.sqrMagnitude > 0.001f)
+                ? Quaternion.LookRotation(dirToHitchPlano.normalized, Vector3.up)
+                : horseLookRot;
+
+            float moveBlend = Mathf.Clamp01(currentSpeed / slowSpeed);
+            Quaternion targetRot = Quaternion.Slerp(horseLookRot, pullRot, moveBlend * 0.7f);
+
+            if (isDrifting)
+            {
+                Quaternion driftSwing = Quaternion.Euler(0f, -turnInput * carriageDriftSwingAngle, 0f);
+                targetRot = horseLookRot * driftSwing;
+            }
+
+            float followSpd = isDrifting ? carriageDriftFollowSpeed : carriageFollowSpeed;
+            currentCarriageRot = Quaternion.Slerp(currentCarriageRot, targetRot, followSpd * Time.fixedDeltaTime);
+        }
+
+        // 2. Posición de la carroza detrás del enganche
+        float restDistance = (hitchPoint != null && hitchPoint != transform) ? (hitchDistance - 0.5f) : hitchDistance;
+        Vector3 posHorizontalDeseada = anchorPos - (currentCarriageRot * Vector3.forward * restDistance);
+
+        // 3. Detección del suelo y gradiente debajo de la carroza
+        bool haySueloCarroza = ObtenerDatosSuelo(posHorizontalDeseada, out RaycastHit hitCarroza);
+
+        float newY;
+        Vector3 normalCarroza = Vector3.up;
+
+        if (haySueloCarroza)
+        {
+            float targetCarriageY = hitCarroza.point.y + offsetRealCarrozaY;
+            float vertSpeed = Mathf.Max(velocidadAjusteAltura, Mathf.Max(35.0f, currentSpeed * 2.5f));
+            newY = instant
+                ? targetCarriageY
+                : Mathf.MoveTowards(carrozaTransform.position.y, targetCarriageY, vertSpeed * Time.fixedDeltaTime);
+
+            normalCarroza = (Vector3.Angle(Vector3.up, hitCarroza.normal) <= anguloMaximoPendiente) ? hitCarroza.normal : Vector3.up;
+        }
+        else
+        {
+            // Si momentáneamente no detecta suelo bajo la carroza, se apoya a la altura del enganche + offset
+            float fallbackY = anchorPos.y + offsetRealCarrozaY;
+            newY = instant
+                ? fallbackY
+                : Mathf.MoveTowards(carrozaTransform.position.y, fallbackY, velocidadAjusteAltura * Time.fixedDeltaTime);
+        }
+
+        Vector3 posFinalCarroza = new Vector3(posHorizontalDeseada.x, newY, posHorizontalDeseada.z);
+
+        // Inclinación de la carroza según la pendiente del suelo bajo sus ruedas
+        Quaternion slopeRotCarroza = Quaternion.FromToRotation(Vector3.up, normalCarroza);
+        Quaternion rotacionFinalCarroza = slopeRotCarroza * currentCarriageRot * carriageRotationOffset;
+
+        carrozaTransform.SetPositionAndRotation(posFinalCarroza, rotacionFinalCarroza);
+    }
+
+    // =========================================================================
+    // UTILIDAD DE RAYCAST PARA DETECCION DE SUELO
+    // =========================================================================
+
+    /// <summary>
+    /// Lanza un raycast hacia abajo con margen suficiente desde arriba para detectar el suelo
+    /// incluso en caídas o desniveles abruptos, ignorando los colliders del propio vehículo.
+    /// </summary>
+    public bool ObtenerDatosSuelo(Vector3 posicion, out RaycastHit hitSuelo)
+    {
+        hitSuelo = default;
+        // Lanzar desde 5m sobre la posición para tener margen vertical y no comenzar dentro del suelo
+        Vector3 origen = new Vector3(posicion.x, posicion.y + 5.0f, posicion.z);
+        float distanciaTotal = distanciaRaycastSuelo + 10.0f;
+
+        LayerMask mask = (capaTerreno.value != 0) ? capaTerreno : (LayerMask)(~0);
+
+        RaycastHit[] hits = Physics.RaycastAll(origen, Vector3.down, distanciaTotal, mask, QueryTriggerInteraction.Ignore);
+        if (hits == null || hits.Length == 0) return false;
+
+        float menorDistancia = float.MaxValue;
+        bool encontrado = false;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit h = hits[i];
+            if (h.collider == null || h.collider.isTrigger) continue;
+
+            // Ignorar al propio caballo y a la carroza
+            if (h.transform == transform || h.transform.IsChildOf(transform)) continue;
+            if (carrozaTransform != null && (h.transform == carrozaTransform || h.transform.IsChildOf(carrozaTransform))) continue;
+
+            // Debe ser una superficie transitable (el vector normal apunta mayormente hacia arriba, no paredes ni techos)
+            if (Vector3.Dot(h.normal, Vector3.up) < 0.25f) continue;
+
+            // Descartar cosas que estén muy por encima del vehículo (ej: techos o puentes altos > 3.5m sobre la posición)
+            if (h.point.y > posicion.y + 3.5f) continue;
+
+            if (h.distance < menorDistancia)
+            {
+                menorDistancia = h.distance;
+                hitSuelo = h;
+                encontrado = true;
+            }
+        }
+
+        return encontrado;
+    }
+
+    // =========================================================================
+    // SISTEMA ANTI-VOLCAMIENTO, DETECCION DE ZANJA Y RESPAWN CON PARPADEO
+    // =========================================================================
+
+    private void VerificarCondicionesDeVuelcoOCaida()
+    {
+        if (estaRespawnando) return;
+
+        // 1. CONDICION A: Caída por debajo de la altura mínima de zanja
+        if (transform.position.y < alturaCaidaZanja)
+        {
+            EjecutarRespawnPorCaidaOVolcamiento("Caída a zanja o fuera del mapa");
+            return;
+        }
+
+        // 2. CONDICION B: Caída libre prolongada en el aire sin tocar suelo
+        if (timerEnAire > tiempoMaximoEnAire)
+        {
+            EjecutarRespawnPorCaidaOVolcamiento("Caída prolongada sin suelo debajo");
+            return;
+        }
+
+        // 3. CONDICION C: Detección de vuelco físico (inclinado de costado o de cabeza)
+        float inclinacionArriba = Vector3.Dot(transform.up, Vector3.up);
+        if (inclinacionArriba < 0.25f)
+        {
+            timerVolcado += Time.deltaTime;
+            if (timerVolcado > 0.8f)
+            {
+                EjecutarRespawnPorCaidaOVolcamiento("Vehículo volcado");
+                return;
+            }
+        }
+        else
+        {
+            timerVolcado = 0f;
+        }
+
+        // 4. REGISTRO PERIODICO DE POSICION SEGURA EN EL CAMINO
+        timerGuardadoSeguro += Time.deltaTime;
+        if (timerGuardadoSeguro >= intervaloGuardadoPosicionSegura)
+        {
+            timerGuardadoSeguro = 0f;
+
+            if (enContactoConSuelo && inclinacionArriba > 0.80f && timerEnAire <= 0.05f)
+            {
+                GuardarPosicionSeguraActual();
+            }
+        }
+    }
+
+    private void GuardarPosicionSeguraActual()
+    {
+        // Solo guardamos si el vehículo está a una altura razonable sobre el suelo
+        if (transform.position.y < alturaCaidaZanja + 5f) return;
+
+        ultimaPosicionSeguraCaballos = transform.position;
+        ultimaRotacionSeguraCaballos = Quaternion.Euler(0f, currentYaw, 0f);
+
+        if (carrozaTransform != null)
+        {
+            ultimaPosicionSeguraCarroza = carrozaTransform.position;
+            ultimaRotacionSeguraCarroza = Quaternion.Euler(0f, carrozaTransform.eulerAngles.y, 0f);
+        }
+    }
+
+    [ContextMenu("Forzar Respawn Por Caida")]
+    public void EjecutarRespawnPorCaidaOVolcamiento(string razon = "")
+    {
+        if (estaRespawnando) return;
+
+        Debug.LogWarning($"[CrazyCarriageController] ¡Accidente detectado ({razon})! Reubicando en la última posición segura...");
+
+        currentSpeed = 0f;
+        targetMaxSpeed = 0f;
+        spacePressCount = 0;
+        currentStage = MovementStage.Detenido;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        timerEnAire = 0f;
+        timerVolcado = 0f;
+
+        // Teletransportar los caballos a la última posición segura (con un pequeño margen vertical para no incrustarse)
+        Vector3 posSeguraCaballos = ultimaPosicionSeguraCaballos;
+        posSeguraCaballos.y += 0.2f;
+
+        transform.position = posSeguraCaballos;
+        transform.rotation = ultimaRotacionSeguraCaballos;
+        rb.position = posSeguraCaballos;
+        rb.rotation = ultimaRotacionSeguraCaballos;
+
+        currentYaw = ultimaRotacionSeguraCaballos.eulerAngles.y;
+        currentMoveDirection = GetWorldForward();
+
+        // Teletransportar la carroza
+        if (carrozaTransform != null)
+        {
+            Vector3 posSeguraCarroza = (ultimaPosicionSeguraCarroza.sqrMagnitude > 0.01f)
+                ? ultimaPosicionSeguraCarroza
+                : posSeguraCaballos - (GetWorldForward() * hitchDistance);
+
+            carrozaTransform.position = posSeguraCarroza;
+            carrozaTransform.rotation = ultimaRotacionSeguraCarroza;
+            UpdateCarriageTrailer(true);
+        }
+
+        if (corrutinaParpadeoActual != null) StopCoroutine(corrutinaParpadeoActual);
+        corrutinaParpadeoActual = StartCoroutine(CorrutinaParpadeoDano());
+    }
+
+    private IEnumerator CorrutinaParpadeoDano()
+    {
+        estaRespawnando = true;
+
+        List<Renderer> todosLosRenderers = new List<Renderer>();
+        todosLosRenderers.AddRange(GetComponentsInChildren<Renderer>());
+        if (carrozaTransform != null)
+        {
+            todosLosRenderers.AddRange(carrozaTransform.GetComponentsInChildren<Renderer>());
+        }
+
+        for (int i = 0; i < cantidadParpadeosDano; i++)
+        {
+            foreach (var r in todosLosRenderers)
+            {
+                if (r != null) r.enabled = false;
+            }
+            yield return new WaitForSeconds(duracionParpadeo);
+
+            foreach (var r in todosLosRenderers)
+            {
+                if (r != null) r.enabled = true;
+            }
+            yield return new WaitForSeconds(duracionParpadeo);
+        }
+
+        foreach (var r in todosLosRenderers)
+        {
+            if (r != null) r.enabled = true;
+        }
+
+        estaRespawnando = false;
+        corrutinaParpadeoActual = null;
+
+        Debug.Log("[CrazyCarriageController] Vehículo recuperado y listo para continuar.");
+    }
+
+    // =========================================================================
+    // PROGRESION DE ETAPAS DE ACELERACION (ESPACIO)
+    // =========================================================================
+
     private void ApplyBrakingStageSync()
     {
         if (currentSpeed <= 0.2f)
@@ -261,50 +867,6 @@ public class CrazyCarriageController : MonoBehaviour
             if (currentStage == MovementStage.GalopeRapido)
                 SetStage(MovementStage.Medio);
         }
-    }
-
-    private void UpdateCarriageTrailer(bool instant)
-    {
-        if (carrozaTransform == null) return;
-
-        Vector3 horseForward = GetWorldForward();
-        Quaternion horseLookRot = Quaternion.LookRotation(horseForward, Vector3.up);
-
-        Vector3 anchorPos = (hitchPoint != null && hitchPoint != transform)
-            ? hitchPoint.position
-            : transform.position - (horseForward * 0.5f);
-
-        if (instant)
-        {
-            currentCarriageRot = horseLookRot;
-        }
-        else
-        {
-            Vector3 dirToHitch = anchorPos - carrozaTransform.position;
-            dirToHitch.y = 0f;
-
-            Quaternion pullRot = (dirToHitch.sqrMagnitude > 0.001f)
-                ? Quaternion.LookRotation(dirToHitch.normalized, Vector3.up)
-                : horseLookRot;
-
-            float moveBlend = Mathf.Clamp01(currentSpeed / slowSpeed);
-            Quaternion targetRot = Quaternion.Slerp(horseLookRot, pullRot, moveBlend * 0.7f);
-
-            if (isDrifting)
-            {
-                Quaternion driftSwing = Quaternion.Euler(0f, -turnInput * carriageDriftSwingAngle, 0f);
-                targetRot = horseLookRot * driftSwing;
-            }
-
-            float followSpd = isDrifting ? carriageDriftFollowSpeed : carriageFollowSpeed;
-            currentCarriageRot = Quaternion.Slerp(currentCarriageRot, targetRot, followSpd * Time.fixedDeltaTime);
-        }
-
-        float restDistance = (hitchPoint != null && hitchPoint != transform) ? (hitchDistance - 0.5f) : hitchDistance;
-        Vector3 newCarriagePos = anchorPos - (currentCarriageRot * Vector3.forward * restDistance);
-        newCarriagePos.y = initialCarriageY;
-
-        carrozaTransform.SetPositionAndRotation(newCarriagePos, currentCarriageRot * carriageRotationOffset);
     }
 
     private void EvaluateStageProgression()
@@ -370,9 +932,14 @@ public class CrazyCarriageController : MonoBehaviour
         }
     }
 
+    // =========================================================================
+    // VISUALIZACION EN EL EDITOR (GIZMOS)
+    // =========================================================================
+
     private void OnDrawGizmos()
     {
         AutoFindReferences();
+
         if (carrozaTransform != null)
         {
             Gizmos.color = isDrifting ? Color.red : Color.green;
@@ -380,5 +947,8 @@ public class CrazyCarriageController : MonoBehaviour
             Gizmos.DrawLine(start, carrozaTransform.position);
             Gizmos.DrawWireSphere(carrozaTransform.position, 0.35f);
         }
+
+        Gizmos.color = enContactoConSuelo ? Color.cyan : Color.red;
+        Gizmos.DrawLine(transform.position + Vector3.up * 6.0f, transform.position + Vector3.down * distanciaRaycastSuelo);
     }
 }

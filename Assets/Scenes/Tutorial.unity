@@ -2212,7 +2212,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: -8335245077362730543, guid: 621541e8f9f97224ba24b687e428d177, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1671985486}
   m_SourcePrefab: {fileID: 100100000, guid: 621541e8f9f97224ba24b687e428d177, type: 3}
 --- !u!1001 &1022641447
 PrefabInstance:
@@ -3380,11 +3383,11 @@ Rigidbody:
     m_Bits: 0
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
-  m_UseGravity: 1
+  m_UseGravity: 0
   m_IsKinematic: 0
-  m_Interpolate: 0
-  m_Constraints: 0
-  m_CollisionDetection: 0
+  m_Interpolate: 1
+  m_Constraints: 112
+  m_CollisionDetection: 1
 --- !u!114 &1344351816
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3418,11 +3421,29 @@ MonoBehaviour:
   driftTraction: 3.5
   carriageDriftSwingAngle: 38
   carriageDriftFollowSpeed: 2.5
+  capaTerreno:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  distanciaRaycastSuelo: 15
+  alturaCaballosSobreSuelo: 0
+  alturaCarrozaSobreSuelo: 1
+  velocidadAjusteAltura: 25
+  velocidadAlineacionPendiente: 9
+  anguloMaximoPendiente: 50
+  distanciaAnticipacionFrontal: 1.8
+  autoEnderezar: 1
+  alturaCaidaZanja: -35
+  tiempoMaximoEnAire: 1.8
+  intervaloGuardadoPosicionSegura: 1.2
+  cantidadParpadeosDano: 3
+  duracionParpadeo: 0.15
   currentStage: 0
   currentSpeed: 0
   isDrifting: 0
   isBraking: 0
   spacePressCount: 0
+  enContactoConSuelo: 1
+  estaRespawnando: 0
 --- !u!64 &1351624123
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -3793,6 +3814,33 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e467e217e1157f045aada00bd73b376c, type: 3}
+--- !u!1 &1671985484 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -8335245077362730543, guid: 621541e8f9f97224ba24b687e428d177, type: 3}
+  m_PrefabInstance: {fileID: 906245184}
+  m_PrefabAsset: {fileID: 0}
+--- !u!64 &1671985486
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1671985484}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -1249194562652540036, guid: 621541e8f9f97224ba24b687e428d177, type: 3}
 --- !u!64 &1687156696
 MeshCollider:
   m_ObjectHideFlags: 0

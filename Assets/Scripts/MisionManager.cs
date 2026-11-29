@@ -68,6 +68,29 @@ public class MissionManager : MonoBehaviour
     }
 
     // =========================================================================
+    // TIPOS DE PERSONAJES Y PREFABS DE MISION
+    // =========================================================================
+
+    public enum TipoPersonajeMision
+    {
+        PorDefectoOGenerico = 0,
+        Patron = 1,
+        Campesino = 2,
+        Dama = 3,
+        Obrero = 4,
+        PersonalizadoPrefab = 5
+    }
+
+    [System.Serializable]
+    public class RegistroTipoPersonaje
+    {
+        [Tooltip("Nombre del tipo o personaje (ej. Cura, Cantinero, Policia)")]
+        public string nombreTipo = "Aldeano";
+        [Tooltip("Prefab o modelo 3D asignado a este tipo")]
+        public GameObject prefab;
+    }
+
+    // =========================================================================
     // CLASES DE DATOS CONFIGURABLES EN EL INSPECTOR
     // =========================================================================
 
@@ -83,9 +106,15 @@ public class MissionManager : MonoBehaviour
         [Tooltip("Número cronológico de la misión (1, 2, 3... N). Determina el orden sucesivo obligatorio.")]
         public int numeroDeMision = 1;
 
-        [Header("Pasajero de esta Misión (Opcional)")]
-        [Tooltip("Si lo dejas vacío, usará el Prefab de Pasajero por Defecto del MissionManager")]
+        [Header("Pasajero / Personaje de esta Misión")]
+        [Tooltip("Elige el tipo de personaje preconfigurado para esta misión (ej. Patron, Campesino, Dama). Si lo dejas en 'PorDefectoOGenerico', usará el prefab genérico por defecto.")]
+        public TipoPersonajeMision tipoDePersonaje = TipoPersonajeMision.PorDefectoOGenerico;
+
+        [Tooltip("Prefab o modelo 3D específico (ej. Patron.fbx). Si asignas un objeto aquí, tendrá máxima prioridad sobre el tipo. Si lo dejas vacío (None), usará el tipo o el genérico por defecto.")]
         public GameObject prefabPasajeroEspecifico;
+
+        [Tooltip("Ajuste de altura o posición exclusivo para este personaje (se suma al offset global)")]
+        public Vector3 offsetPosicionLocal = Vector3.zero;
 
         [Header("Puntos Vacíos del Mapa (Inicio y Llegada)")]
         [Tooltip("GameObject vacío donde aparece el círculo de aceptación y el pasajero esperando")]
@@ -168,10 +197,24 @@ public class MissionManager : MonoBehaviour
     public Transform jugadorTransform;
     private CrazyCarriageController carriageController;
 
-    [Header("Configuración de Pasajeros (Prefabs)")]
-    [Tooltip("Arrastra aquí el Prefab de tu pasajero que aparecerá dentro del círculo de inicio")]
+    [Header("Configuración de Pasajeros y Personajes (Prefabs)")]
+    [Tooltip("¡PREFAB GENÉRICO POR DEFECTO! Si una misión no define un prefab o tipo específico, aparecerá este personaje")]
     public GameObject prefabPasajeroPorDefecto;
-    [Tooltip("Ajuste de altura por si el pivote de tu Prefab queda enterrado en el suelo")]
+
+    [Header("Catálogo de Prefabs por Tipo de Personaje (Opcional)")]
+    [Tooltip("Prefab o modelo 3D asignado para misiones con tipo 'Patrón' (ej. Patron.fbx)")]
+    public GameObject prefabPatron;
+    [Tooltip("Prefab o modelo 3D asignado para misiones con tipo 'Campesino'")]
+    public GameObject prefabCampesino;
+    [Tooltip("Prefab o modelo 3D asignado para misiones con tipo 'Dama'")]
+    public GameObject prefabDama;
+    [Tooltip("Prefab o modelo 3D asignado para misiones con tipo 'Obrero'")]
+    public GameObject prefabObrero;
+
+    [Tooltip("Catálogo adicional para registrar cualquier otro tipo de personaje con su nombre y prefab")]
+    public List<RegistroTipoPersonaje> personajesAdicionalesPorTipo = new List<RegistroTipoPersonaje>();
+
+    [Tooltip("Ajuste de altura o posición global por si el pivote de tu Prefab queda enterrado en el suelo")]
     public Vector3 offsetPosicionPasajero = new Vector3(0f, 0f, 0f);
     [Tooltip("Si está activo, el pasajero mira hacia el jugador mientras espera ser recogido")]
     public bool pasajeroMiraAlJugador = true;
@@ -673,19 +716,122 @@ public class MissionManager : MonoBehaviour
     // LOGICA DE INSTANCIACION Y LIMPIEZA DE PASAJEROS
     // =========================================================================
 
+    /// <summary>
+    /// Resuelve qué prefab de personaje y qué offset de posición corresponden a una misión:
+    /// 1. 'prefabPasajeroEspecifico' asignado directamente a la misión (máxima prioridad).
+    /// 2. 'tipoDePersonaje' seleccionado en la misión (busca en los prefabs por tipo o catálogo).
+    /// 3. 'prefabPasajeroPorDefecto' configurado en MissionManager (genérico por defecto).
+    /// 4. Generación procedural automática de un maniquí genérico (en caso de que no haya ningún prefab en la escena).
+    /// </summary>
+    public GameObject ResolverPrefabPasajero(MissionOrder mision, out Vector3 offsetFinal)
+    {
+        offsetFinal = offsetPosicionPasajero;
+
+        if (mision != null)
+        {
+            offsetFinal += mision.offsetPosicionLocal;
+
+            // 1. Prioridad Máxima: Si asignaste un Prefab o FBX directamente en la misión
+            if (mision.prefabPasajeroEspecifico != null)
+            {
+                return mision.prefabPasajeroEspecifico;
+            }
+
+            // 2. Segunda Prioridad: Si seleccionaste un Tipo de Personaje en la misión
+            GameObject prefabTipo = ObtenerPrefabPorTipo(mision.tipoDePersonaje);
+            if (prefabTipo != null)
+            {
+                return prefabTipo;
+            }
+        }
+
+        // 3. Fallback Genérico: Prefab Por Defecto configurado en el MissionManager
+        if (prefabPasajeroPorDefecto != null)
+        {
+            return prefabPasajeroPorDefecto;
+        }
+
+        // 4. Si el prefab del Patrón está configurado como alternativa rápida
+        if (prefabPatron != null)
+        {
+            return prefabPatron;
+        }
+
+        // 5. Fallback de Seguridad: Maniquí procedural para que NUNCA quede vacío el mapa
+        return ObtenerOGenerarPrefabGenericoRespaldo();
+    }
+
+    private GameObject ObtenerPrefabPorTipo(TipoPersonajeMision tipo)
+    {
+        switch (tipo)
+        {
+            case TipoPersonajeMision.Patron:
+                if (prefabPatron != null) return prefabPatron;
+                break;
+            case TipoPersonajeMision.Campesino:
+                if (prefabCampesino != null) return prefabCampesino;
+                break;
+            case TipoPersonajeMision.Dama:
+                if (prefabDama != null) return prefabDama;
+                break;
+            case TipoPersonajeMision.Obrero:
+                if (prefabObrero != null) return prefabObrero;
+                break;
+        }
+
+        // Buscar en el catálogo extensible de personajes adicionales
+        if (personajesAdicionalesPorTipo != null && tipo != TipoPersonajeMision.PorDefectoOGenerico)
+        {
+            string nombreBuscado = tipo.ToString();
+            var registro = personajesAdicionalesPorTipo.Find(r => r != null && string.Equals(r.nombreTipo, nombreBuscado, System.StringComparison.OrdinalIgnoreCase));
+            if (registro != null && registro.prefab != null)
+            {
+                return registro.prefab;
+            }
+        }
+
+        return null;
+    }
+
+    private GameObject prefabGenericoProcedural;
+
+    private GameObject ObtenerOGenerarPrefabGenericoRespaldo()
+    {
+        if (prefabGenericoProcedural != null) return prefabGenericoProcedural;
+
+        GameObject plantilla = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        plantilla.name = "Plantilla_PasajeroGenerico";
+        plantilla.transform.localScale = new Vector3(0.8f, 1.0f, 0.8f);
+
+        GameObject cabeza = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        cabeza.name = "Cabeza";
+        cabeza.transform.SetParent(plantilla.transform);
+        cabeza.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+        cabeza.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+
+        Collider[] cols = plantilla.GetComponentsInChildren<Collider>();
+        foreach (var c in cols) Destroy(c);
+
+        plantilla.SetActive(false);
+        DontDestroyOnLoad(plantilla);
+        prefabGenericoProcedural = plantilla;
+
+        return prefabGenericoProcedural;
+    }
+
     private void InstanciarPasajeroEnInicio(MissionOrder mision)
     {
-        GameObject prefabAUsar = (mision.prefabPasajeroEspecifico != null)
-            ? mision.prefabPasajeroEspecifico
-            : prefabPasajeroPorDefecto;
+        if (mision == null || mision.puntoDeInicio == null) return;
 
-        if (prefabAUsar == null || mision.puntoDeInicio == null) return;
+        GameObject prefabAUsar = ResolverPrefabPasajero(mision, out Vector3 offsetFinal);
+        if (prefabAUsar == null) return;
 
-        Vector3 posSpawn = mision.puntoDeInicio.position + offsetPosicionPasajero;
+        Vector3 posSpawn = mision.puntoDeInicio.position + offsetFinal;
         Quaternion rotSpawn = mision.puntoDeInicio.rotation;
 
         GameObject nuevoPasajero = Instantiate(prefabAUsar, posSpawn, rotSpawn);
-        nuevoPasajero.name = $"Pasajero_N{mision.nivelDeMision}_M{mision.numeroDeMision}";
+        nuevoPasajero.name = $"Pasajero_N{mision.nivelDeMision}_M{mision.numeroDeMision}_{prefabAUsar.name}";
+        nuevoPasajero.SetActive(true);
 
         pasajerosInstanciadosOfertas.Add(nuevoPasajero);
     }
@@ -711,17 +857,15 @@ public class MissionManager : MonoBehaviour
 
     private void InstanciarPasajeroBajandoseEnDestino(MissionOrder mision)
     {
-        if (!instanciarPasajeroAlBajarse) return;
+        if (!instanciarPasajeroAlBajarse || jugadorTransform == null) return;
 
-        GameObject prefabAUsar = (mision.prefabPasajeroEspecifico != null)
-            ? mision.prefabPasajeroEspecifico
-            : prefabPasajeroPorDefecto;
-
+        GameObject prefabAUsar = ResolverPrefabPasajero(mision, out Vector3 offsetFinal);
         if (prefabAUsar == null) return;
 
-        Vector3 posBajada = jugadorTransform.position + (jugadorTransform.right * 1.8f) + offsetPosicionPasajero;
+        Vector3 posBajada = jugadorTransform.position + (jugadorTransform.right * 1.8f) + offsetFinal;
         GameObject pasajeroEntregado = Instantiate(prefabAUsar, posBajada, Quaternion.identity);
-        pasajeroEntregado.name = "Pasajero_Entregado";
+        pasajeroEntregado.name = $"Pasajero_Entregado_{prefabAUsar.name}";
+        pasajeroEntregado.SetActive(true);
 
         Destroy(pasajeroEntregado, 4f);
     }
@@ -925,6 +1069,18 @@ public class MissionManager : MonoBehaviour
     /// </summary>
     private void OnValidate()
     {
+        if (prefabPatron == null)
+        {
+            GameObject patronFbx = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Characters/Patron.fbx");
+            if (patronFbx != null) prefabPatron = patronFbx;
+        }
+
+        if (prefabPasajeroPorDefecto == null)
+        {
+            GameObject defPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/PasajeroPrefab.prefab");
+            if (defPrefab != null) prefabPasajeroPorDefecto = defPrefab;
+        }
+
         if (misionesPrincipalesSecuencia == null) return;
 
         foreach (var mision in misionesPrincipalesSecuencia)

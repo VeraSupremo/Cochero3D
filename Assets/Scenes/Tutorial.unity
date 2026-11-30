@@ -219,6 +219,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MissionManager
   jugadorTransform: {fileID: 1344351813}
   prefabPasajeroPorDefecto: {fileID: 3726157839987882284, guid: b781561dfa72bfd4095186102641064e, type: 3}
+  prefabPatron: {fileID: 919132149155446097, guid: 1de1bd91db236b64f93ea3165f7acca2, type: 3}
+  prefabCampesino: {fileID: 0}
+  prefabDama: {fileID: 0}
+  prefabObrero: {fileID: 0}
+  personajesAdicionalesPorTipo: []
   offsetPosicionPasajero: {x: 0, y: 0, z: 0}
   pasajeroMiraAlJugador: 1
   instanciarPasajeroAlBajarse: 1
@@ -230,7 +235,9 @@ MonoBehaviour:
   - nombreReferencia: Tutorial
     nivelDeMision: 1
     numeroDeMision: 1
+    tipoDePersonaje: 1
     prefabPasajeroEspecifico: {fileID: 919132149155446097, guid: 1de1bd91db236b64f93ea3165f7acca2, type: 3}
+    offsetPosicionLocal: {x: 0, y: 1, z: 0}
     puntoDeInicio: {fileID: 2127807713}
     puntoDeLlegada: {fileID: 2141832063}
     puntosIntermedios:
@@ -376,7 +383,9 @@ MonoBehaviour:
     nombreReferencia: Nueva Mision
     nivelDeMision: 1
     numeroDeMision: 1
+    tipoDePersonaje: 0
     prefabPasajeroEspecifico: {fileID: 0}
+    offsetPosicionLocal: {x: 0, y: 0, z: 0}
     puntoDeInicio: {fileID: 0}
     puntoDeLlegada: {fileID: 0}
     puntosIntermedios: []
@@ -4708,7 +4717,7 @@ Transform:
   m_GameObject: {fileID: 2127807712}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -414.04, y: -2.71, z: -352.57}
+  m_LocalPosition: {x: -414.04, y: -3.28, z: -352.57}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

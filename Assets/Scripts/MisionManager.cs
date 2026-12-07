@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -172,6 +173,13 @@ public class MissionManager : MonoBehaviour
         [Tooltip("Si pones un número mayor a 0 (ej. 2), cambia el nivel actual a ese número al terminar la misión. Déjalo en 0 para no forzar cambio de nivel.")]
         public int cambiarANumeroDeNivel = 0;
 
+        [Header("4. Tiempo Límite de la Misión (Ingreso Manual en Segundos)")]
+        [Tooltip("Ingresa manualmente el tiempo en segundos para completar esta misión (ej. 60 = 1 min, 90 = 1:30 min). Si lo dejas en 0, la misión no tendrá cuenta regresiva.")]
+        public float tiempoLimiteSegundos = 60f;
+
+        [Tooltip("Si está activo y el tiempo llega a 00:00, la misión se reinicia o falla automáticamente")]
+        public bool fallarMisionSiSeAcabaElTiempo = true;
+
         [Header("Estado Cronológico (Solo Lectura)")]
         [Tooltip("Se marca automáticamente cuando el jugador completa esta misión en su totalidad")]
         public bool misionCompletada = false;
@@ -271,12 +279,29 @@ public class MissionManager : MonoBehaviour
     [Tooltip("Color AMARILLO para el radio de llegada / entrega del pasajero")]
     public Color colorIndicadorLlegada = new Color(1f, 0.85f, 0.05f, 0.8f);            // Amarillo en punto de llegada
 
+    [Header("HUD de Misión en Canvas (Medidor de Distancia y Tiempo)")]
+    [Tooltip("Canvas donde se mostrarán los paneles de Distancia y Tiempo (si se deja vacío, busca 'CanvasMinmap' o cualquier Canvas en la escena)")]
+    public Canvas canvasHudMision;
+
+    [Tooltip("Panel UI de la esquina superior izquierda que muestra la distancia al punto de llegada")]
+    public GameObject panelDistanciaMision;
+
+    [Tooltip("Texto UI dentro del panel de distancia")]
+    public Text textoDistanciaMision;
+
+    [Tooltip("Panel UI de la esquina superior derecha que muestra el tiempo de la misión")]
+    public GameObject panelTiempoMision;
+
+    [Tooltip("Texto UI dentro del panel de tiempo")]
+    public Text textoTiempoMision;
+
     [Header("Estado en Tiempo Real (Solo Lectura)")]
     public MissionState estadoActual = MissionState.EsperandoNuevaOrden;
     public MissionCategory categoriaActiva = MissionCategory.EncargoUberAleatorio;
     public List<MissionOrder> ofertasDisponiblesActuales = new List<MissionOrder>();
     public MissionOrder misionAceptadaActual = null;
     public int indicePuntoIntermedioActual = 0;
+    public float tiempoRestanteMision = 0f;
     public bool jugadorEnAreaDeAceptacion = false;
     public bool jugadorEnAreaDeEntrega = false;
 
@@ -297,6 +322,7 @@ public class MissionManager : MonoBehaviour
         AsegurarExistenciaDeGameManager();
         AutoDetectarJugador();
         CrearMarcadoresVisualesAutomaticos();
+        InicializarHudMisionEnCanvas();
     }
 
     void Start()
@@ -463,7 +489,9 @@ public class MissionManager : MonoBehaviour
                 jugadorEnAreaDeAceptacion = false;
                 // 1. Verificar si el jugador pasó por alguno de los Puntos Intermedios (1 al N) para activar su diálogo
                 VerificarPasoPorPuntosIntermedios();
-                // 2. Verificar si el jugador llegó al punto amarillo final de destino
+                // 2. Actualizar el medidor de distancia y la cuenta regresiva del tiempo de misión
+                ActualizarHudDistanciaYTiempo();
+                // 3. Verificar si el jugador llegó al punto amarillo final de destino
                 VerificarLlegadaEnPuntoDeTriunfo(presionoEEnEsteFrame);
                 break;
         }
@@ -478,6 +506,7 @@ public class MissionManager : MonoBehaviour
     public void LanzarRandomMisionPorNivel(int nivel)
     {
         OcultarTodosLosMarcadores();
+        OcultarHudMision();
         ofertasDisponiblesActuales.Clear();
         misionAceptadaActual = null;
         jugadorEstuvoDentroDelArea = false;
@@ -583,6 +612,9 @@ public class MissionManager : MonoBehaviour
         }
 
         estadoActual = MissionState.MisionEnCursoHaciaDestino;
+
+        // Activar el HUD de Distancia (esquina superior izquierda) y Tiempo (esquina superior derecha)
+        MostrarHudMision(misionAceptadaActual);
 
         Debug.Log($"[MissionManager] Pasajero recogido con tecla E y Misión ACEPTADA ({categoriaActiva}): Nivel {misionAceptadaActual.nivelDeMision} - Misión #{misionAceptadaActual.numeroDeMision} ({misionAceptadaActual.nombreReferencia}). Dirigirse al punto AMARILLO.");
 
@@ -928,12 +960,12 @@ public class MissionManager : MonoBehaviour
 
         if (enRadioPerfecto)
         {
-            Debug.Log($"[MissionManager] ¡TRIUNFO EN RADIO PERFECTO! ({categoriaActiva}): Nivel {nivel} - Misión #{numMision} ({nombre}). Distancia al centro: {distanciaFinalAlCentro:F2}m.");
+            Debug.Log($"[MissionManager] ¡TRIUNFO PERFECTO! ({categoriaActiva}): Nivel {nivel} - Misión #{numMision} ({nombre}). Distancia al centro: {distanciaFinalAlCentro:F2}m.");
             InstanciarPasajeroBajandoseEnDestino(misionEvaluada);
         }
         else if (dentroDelRadioMaximo)
         {
-            Debug.Log($"[MissionManager] TRIUNFO EN RADIO NORMAL ({categoriaActiva}): Nivel {nivel} - Misión #{numMision} ({nombre}). Distancia al centro: {distanciaFinalAlCentro:F2}m.");
+            Debug.Log($"[MissionManager] TRIUNFO NORMAL ({categoriaActiva}): Nivel {nivel} - Misión #{numMision} ({nombre}). Distancia al centro: {distanciaFinalAlCentro:F2}m.");
             InstanciarPasajeroBajandoseEnDestino(misionEvaluada);
         }
         else
@@ -996,6 +1028,7 @@ public class MissionManager : MonoBehaviour
     private void IniciarEsperaParaNuevaMision()
     {
         OcultarTodosLosMarcadores();
+        OcultarHudMision();
         ofertasDisponiblesActuales.Clear();
         misionAceptadaActual = null;
         jugadorEstuvoDentroDelArea = false;
@@ -1122,6 +1155,7 @@ public class MissionManager : MonoBehaviour
         }
 
         OcultarTodosLosMarcadores();
+        OcultarHudMision();
         ofertasDisponiblesActuales.Clear();
         misionAceptadaActual = null;
         jugadorEstuvoDentroDelArea = false;
@@ -1286,6 +1320,220 @@ public class MissionManager : MonoBehaviour
         GUI.Label(new Rect(posX - 60f, posY + tamanoCuadrado + 4f, tamanoCuadrado + 120f, 22f), textoAccion, estiloSubtitulo);
 
         GUI.color = colorOriginal;
+    }
+
+    // =========================================================================
+    // HUD EN CANVAS: MEDIDOR DE DISTANCIA Y TIEMPO DE MISION
+    // =========================================================================
+
+    /// <summary>
+    /// Busca el Canvas en la escena (priorizando 'CanvasMinmap') y, si no hay paneles
+    /// asignados en el Inspector, los crea automáticamente en las esquinas superiores.
+    /// </summary>
+    private void InicializarHudMisionEnCanvas()
+    {
+        if (canvasHudMision == null)
+        {
+            GameObject objCanvasMinmap = GameObject.Find("CanvasMinmap");
+            if (objCanvasMinmap != null)
+            {
+                canvasHudMision = objCanvasMinmap.GetComponent<Canvas>();
+            }
+
+            if (canvasHudMision == null)
+            {
+                canvasHudMision = FindAnyObjectByType<Canvas>();
+            }
+
+            if (canvasHudMision == null)
+            {
+                GameObject nuevoCanvasObj = new GameObject("CanvasHudMision");
+                canvasHudMision = nuevoCanvasObj.AddComponent<Canvas>();
+                canvasHudMision.renderMode = RenderMode.ScreenSpaceOverlay;
+                CanvasScaler scaler = nuevoCanvasObj.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+                nuevoCanvasObj.AddComponent<GraphicRaycaster>();
+            }
+        }
+
+        // Si el panel de distancia no existe aún en la escena, lo creamos en la Esquina Superior Izquierda
+        if (panelDistanciaMision == null)
+        {
+            panelDistanciaMision = CrearPanelHudEnEsquina(
+                "PanelDistanciaMision",
+                esEsquinaDerecha: false,
+                colorTexto: new Color(1f, 0.92f, 0.65f, 1f),
+                textoInicial: "DESTINO\n0 m",
+                out textoDistanciaMision
+            );
+        }
+        else if (textoDistanciaMision == null)
+        {
+            textoDistanciaMision = panelDistanciaMision.GetComponentInChildren<Text>(true);
+        }
+
+        // Si el panel de tiempo no existe aún en la escena, lo creamos en la Esquina Superior Derecha (esquina contraria)
+        if (panelTiempoMision == null)
+        {
+            panelTiempoMision = CrearPanelHudEnEsquina(
+                "PanelTiempoMision",
+                esEsquinaDerecha: true,
+                colorTexto: Color.white,
+                textoInicial: "TIEMPO\n01:00",
+                out textoTiempoMision
+            );
+        }
+        else if (textoTiempoMision == null)
+        {
+            textoTiempoMision = panelTiempoMision.GetComponentInChildren<Text>(true);
+        }
+
+        OcultarHudMision();
+    }
+
+    private GameObject CrearPanelHudEnEsquina(string nombrePanel, bool esEsquinaDerecha, Color colorTexto, string textoInicial, out Text componenteTexto)
+    {
+        GameObject panel = new GameObject(nombrePanel);
+        panel.layer = 5; // UI
+        panel.transform.SetParent(canvasHudMision.transform, false);
+
+        RectTransform rtPanel = panel.AddComponent<RectTransform>();
+        float anchorX = esEsquinaDerecha ? 1f : 0f;
+        rtPanel.anchorMin = new Vector2(anchorX, 1f);
+        rtPanel.anchorMax = new Vector2(anchorX, 1f);
+        rtPanel.pivot = new Vector2(anchorX, 1f);
+        rtPanel.anchoredPosition = new Vector2(esEsquinaDerecha ? -35f : 35f, -35f);
+        rtPanel.sizeDelta = new Vector2(300f, 88f);
+
+        Image fondo = panel.AddComponent<Image>();
+        fondo.color = new Color(0.08f, 0.08f, 0.12f, 0.82f);
+        fondo.raycastTarget = false;
+
+        GameObject objTexto = new GameObject("Texto" + nombrePanel.Replace("Panel", ""));
+        objTexto.layer = 5;
+        objTexto.transform.SetParent(panel.transform, false);
+
+        RectTransform rtTexto = objTexto.AddComponent<RectTransform>();
+        rtTexto.anchorMin = Vector2.zero;
+        rtTexto.anchorMax = Vector2.one;
+        rtTexto.offsetMin = new Vector2(14f, 8f);
+        rtTexto.offsetMax = new Vector2(-14f, -8f);
+
+        componenteTexto = objTexto.AddComponent<Text>();
+        componenteTexto.font = ObtenerFuenteUIPorDefecto();
+        componenteTexto.fontSize = 26;
+        componenteTexto.fontStyle = FontStyle.Bold;
+        componenteTexto.alignment = TextAnchor.MiddleCenter;
+        componenteTexto.color = colorTexto;
+        componenteTexto.text = textoInicial;
+        componenteTexto.raycastTarget = false;
+
+        return panel;
+    }
+
+    private Font ObtenerFuenteUIPorDefecto()
+    {
+        Font fuente = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (fuente == null)
+        {
+            fuente = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+        return fuente;
+    }
+
+    /// <summary>
+    /// Activa los paneles de Distancia y Tiempo cuando el jugador acepta una misión.
+    /// </summary>
+    private void MostrarHudMision(MissionOrder mision)
+    {
+        if (mision == null) return;
+
+        tiempoRestanteMision = Mathf.Max(0f, mision.tiempoLimiteSegundos);
+
+        if (panelDistanciaMision != null) panelDistanciaMision.SetActive(true);
+        if (panelTiempoMision != null) panelTiempoMision.SetActive(true);
+
+        ActualizarHudDistanciaYTiempo(descontarTiempo: false);
+    }
+
+    /// <summary>
+    /// Oculta ambos paneles cuando no hay ninguna misión en curso hacia destino.
+    /// </summary>
+    private void OcultarHudMision()
+    {
+        if (panelDistanciaMision != null) panelDistanciaMision.SetActive(false);
+        if (panelTiempoMision != null) panelTiempoMision.SetActive(false);
+    }
+
+    /// <summary>
+    /// Calcula en tiempo real la distancia plana hasta el punto de llegada y actualiza
+    /// la cuenta regresiva del tiempo de misión ingresado manualmente.
+    /// </summary>
+    private void ActualizarHudDistanciaYTiempo(bool descontarTiempo = true)
+    {
+        if (misionAceptadaActual == null) return;
+
+        // 1. Medidor de distancia al punto de llegada
+        if (textoDistanciaMision != null && misionAceptadaActual.puntoDeLlegada != null && jugadorTransform != null)
+        {
+            float distancia = DistanciaPlanaXZ(jugadorTransform.position, misionAceptadaActual.puntoDeLlegada.position);
+            int metros = Mathf.RoundToInt(distancia);
+            textoDistanciaMision.text = $"DESTINO\n{metros} m";
+        }
+
+        // 2. Medidor de tiempo de la misión (cuenta regresiva manual)
+        bool tieneLimite = misionAceptadaActual.tiempoLimiteSegundos > 0.01f;
+
+        if (tieneLimite && descontarTiempo)
+        {
+            tiempoRestanteMision -= Time.deltaTime;
+            if (tiempoRestanteMision <= 0f)
+            {
+                tiempoRestanteMision = 0f;
+            }
+        }
+
+        if (textoTiempoMision != null)
+        {
+            if (tieneLimite)
+            {
+                int minutos = Mathf.FloorToInt(tiempoRestanteMision / 60f);
+                int segundos = Mathf.FloorToInt(tiempoRestanteMision % 60f);
+                textoTiempoMision.text = $"TIEMPO\n{minutos:00}:{segundos:00}";
+                textoTiempoMision.color = (tiempoRestanteMision <= 10f)
+                    ? new Color(1f, 0.32f, 0.32f, 1f)
+                    : Color.white;
+            }
+            else
+            {
+                textoTiempoMision.text = "TIEMPO\n--:--";
+                textoTiempoMision.color = Color.white;
+            }
+        }
+
+        if (tieneLimite && descontarTiempo && tiempoRestanteMision <= 0f && misionAceptadaActual.fallarMisionSiSeAcabaElTiempo)
+        {
+            ManejarTiempoAgotadoDeMision();
+        }
+    }
+
+    private void ManejarTiempoAgotadoDeMision()
+    {
+        if (misionAceptadaActual == null) return;
+
+        Debug.LogWarning($"[MissionManager] ¡Tiempo agotado en la misión '{misionAceptadaActual.nombreReferencia}'!");
+        OcultarHudMision();
+
+        if (categoriaActiva == MissionCategory.MisionPrincipalHistoria)
+        {
+            LanzarSiguienteMisionPrincipal();
+        }
+        else
+        {
+            IniciarEsperaParaNuevaMision();
+        }
     }
 
     // =========================================================================

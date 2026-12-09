@@ -6186,6 +6186,83 @@ Transform:
   m_Children: []
   m_Father: {fileID: 515335954}
   m_LocalEulerAnglesHint: {x: -22.067, y: 0, z: 0}
+--- !u!1 &2026120901
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2026120902}
+  - component: {fileID: 2026120903}
+  m_Layer: 0
+  m_Name: RadioGame
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2026120902
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2026120901}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2026120903
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2026120901}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4d9e8f1a2b34c5d9e0f1a2b3c4d5e6f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RadioGame
+  cancionesPasado:
+  - {fileID: 8300000, guid: d3c513cf68588ef46a55e2490192a0fd, type: 3}
+  - {fileID: 8300000, guid: 7e092010880ee0043a03fb19b126ce89, type: 3}
+  - {fileID: 8300000, guid: e4e5478fab8ba504799eb6cd0bd3e94e, type: 3}
+  - {fileID: 8300000, guid: 84953560226177b4ba0c51743dc13ad4, type: 3}
+  - {fileID: 8300000, guid: 1b95df0a31da53e458263b562e5dff6d, type: 3}
+  cancionTitleCard: {fileID: 8300000, guid: 7e092010880ee0043a03fb19b126ce89, type: 3}
+  cancionesActualidad:
+  - {fileID: 8300000, guid: 777873d0e0bbc7f46b1f00be2ecd9cac, type: 3}
+  - {fileID: 8300000, guid: c34fa5fc6483f8f41a57a8f2993bc104, type: 3}
+  - {fileID: 8300000, guid: 167e59e77bf10e54a84df234ebf11fa3, type: 3}
+  - {fileID: 8300000, guid: bb8cf8ec7431a934d93f1aa8f2072c77, type: 3}
+  - {fileID: 8300000, guid: 803e1e553e19ddf4e960f906c577bd91, type: 3}
+  - {fileID: 8300000, guid: 5999365db843464449eb0c24aeb2dd03, type: 3}
+  - {fileID: 8300000, guid: c2a3eb37257056840af23ec41865a5d5, type: 3}
+  sonidoCarretaClip: {fileID: 8300000, guid: 4c326d8974bc9154cbeedd1d0cd08567, type: 3}
+  volumenMaximoCarreta: 0.14
+  velocidadMinimaParaSonar: 0.35
+  velocidadParaVolumenMaximo: 16
+  suavizadoVolumenCarreta: 4.5
+  volumenMusicaRadio: 0.45
+  tiempoFadeEntreCanciones: 1.8
+  tiempoSilencioMinimo: 2
+  tiempoSilencioMaximo: 5.5
+  duracionMaximaPorCancion: 0
+  factorVolumenEnDialogo: 0.25
+  repetirCuecaEnTitleCard: 1
+  modoActual: 0
+  nombreEscenaActual: 
+  cancionActualNombre: 
+  enPausaDeSilencio: 0
+  tiempoRestanteSilencio: 0
+  carretaEnMovimiento: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -6234,3 +6311,4 @@ SceneRoots:
   - {fileID: 571078339}
   - {fileID: 472426471}
   - {fileID: 711348719}
+  - {fileID: 2026120902}

@@ -1159,6 +1159,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c4d9e8f1a2b34c5d9e0f1a2b3c4d5e6f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RadioGame
+  cancionPrologo: {fileID: 8300000, guid: e4e5478fab8ba504799eb6cd0bd3e94e, type: 3}
   cancionesPasado:
   - {fileID: 8300000, guid: d3c513cf68588ef46a55e2490192a0fd, type: 3}
   - {fileID: 8300000, guid: 7e092010880ee0043a03fb19b126ce89, type: 3}
@@ -1175,17 +1176,21 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 5999365db843464449eb0c24aeb2dd03, type: 3}
   - {fileID: 8300000, guid: c2a3eb37257056840af23ec41865a5d5, type: 3}
   sonidoCarretaClip: {fileID: 8300000, guid: 4c326d8974bc9154cbeedd1d0cd08567, type: 3}
-  volumenMaximoCarreta: 0.14
+  volumenMaximoCarreta: 0.32
   velocidadMinimaParaSonar: 0.35
   velocidadParaVolumenMaximo: 16
   suavizadoVolumenCarreta: 4.5
-  volumenMusicaRadio: 0.45
+  volumenMusicaRadio: 0.22
   tiempoFadeEntreCanciones: 1.8
   tiempoSilencioMinimo: 2
   tiempoSilencioMaximo: 5.5
   duracionMaximaPorCancion: 0
   factorVolumenEnDialogo: 0.25
   repetirCuecaEnTitleCard: 1
+  sonidoClickUI: {fileID: 8300000, guid: 293b7e9f0b0d7be488e13ae14a31f9b6, type: 3}
+  habilitarSonidosBotonesUI: 1
+  volumenClickUI: 1
+  factorVolumenHover: 0.85
   modoActual: 0
   nombreEscenaActual: 
   cancionActualNombre: 

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -23,7 +25,8 @@ public class RadioGame : MonoBehaviour
         Ninguno = 0,
         Pasado = 1,
         TitleCardCueca = 2,
-        Actualidad = 3
+        Actualidad = 3,
+        PrologoSendero = 4
     }
 
     // =========================================================================
@@ -31,7 +34,10 @@ public class RadioGame : MonoBehaviour
     // =========================================================================
 
     [Header("1. Listas de Música (Carpetas Pasado y Actualidad)")]
-    [Tooltip("Canciones aleatorias de la carpeta Assets/Musica/Pasado (para Prologo y Tutorial)")]
+    [Tooltip("Canción específica para la escena Prologo (Sendero_de_piedra de la carpeta Pasado)")]
+    public AudioClip cancionPrologo;
+
+    [Tooltip("Canciones aleatorias de la carpeta Assets/Musica/Pasado (para Tutorial)")]
     public List<AudioClip> cancionesPasado = new List<AudioClip>();
 
     [Tooltip("Canción exclusiva para la escena Title Card (Cueca Tierra Adentro de la carpeta Pasado)")]
@@ -48,8 +54,8 @@ public class RadioGame : MonoBehaviour
     [Tooltip("Audio de la carreta avanzando (Assets/Musica/Sonidos extras/SonidoCarreta.mp3)")]
     public AudioClip sonidoCarretaClip;
 
-    [Tooltip("Volumen máximo del sonido de la carreta (bajito para que no moleste)")]
-    [Range(0f, 1f)] public float volumenMaximoCarreta = 0.14f;
+    [Tooltip("Volumen máximo del sonido de la carreta (claro y agradable sobre la música ambiental)")]
+    [Range(0f, 1f)] public float volumenMaximoCarreta = 0.32f;
 
     [Tooltip("Velocidad mínima de la carreta para empezar a sonar")]
     public float velocidadMinimaParaSonar = 0.35f;
@@ -65,8 +71,8 @@ public class RadioGame : MonoBehaviour
     // =========================================================================
 
     [Header("3. Configuración Estilo Radio (Transiciones y Silencios)")]
-    [Tooltip("Volumen general de la música de la radio")]
-    [Range(0f, 1f)] public float volumenMusicaRadio = 0.45f;
+    [Tooltip("Volumen general de la música de la radio (suave / ambiental para que se distinga la carreta)")]
+    [Range(0f, 1f)] public float volumenMusicaRadio = 0.22f;
 
     [Tooltip("Duración en segundos del fade de entrada/salida al cambiar de canción o escena")]
     public float tiempoFadeEntreCanciones = 1.8f;
@@ -86,6 +92,19 @@ public class RadioGame : MonoBehaviour
     [Tooltip("Si está activo, en Title Card vuelve a sonar 'Cueca Tierra Adentro' si termina")]
     public bool repetirCuecaEnTitleCard = true;
 
+    [Header("3b. Sonidos de Botones / Interfaz (ClickGenerico (mp3cut.net).mp3)")]
+    [Tooltip("Audio de click que suena al pasar el mouse y al presionar cualquier botón en el juego")]
+    public AudioClip sonidoClickUI;
+
+    [Tooltip("Si está activo, todos los botones de la interfaz en todo el juego reproducen el sonido de click")]
+    public bool habilitarSonidosBotonesUI = true;
+
+    [Tooltip("Volumen al presionar un botón de la interfaz")]
+    [Range(0f, 1.5f)] public float volumenClickUI = 1.0f;
+
+    [Tooltip("Multiplicador de volumen al pasar el mouse sobre un botón (hover)")]
+    [Range(0f, 1f)] public float factorVolumenHover = 0.85f;
+
     // =========================================================================
     // 4. ESTADO ACTUAL DE LA RADIO (SOLO LECTURA)
     // =========================================================================
@@ -101,6 +120,7 @@ public class RadioGame : MonoBehaviour
     // Componentes y control interno
     private AudioSource fuenteRadio;
     private AudioSource fuenteCarreta;
+    private AudioSource fuenteUI;
     private CrazyCarriageController carriageController;
 
     private int ultimoIndicePasado = -1;
@@ -111,6 +131,8 @@ public class RadioGame : MonoBehaviour
     private ModoRadio modoPendienteTrasFade = ModoRadio.Ninguno;
     private bool tieneModoPendiente = false;
     private float timerBusquedaCarreta = 0f;
+    private float timerEscaneoBotones = 0f;
+    private float ultimoTiempoHoverUI = -1f;
 
     // =========================================================================
     // INICIALIZACION Y PERSISTENCIA ENTRE ESCENAS
@@ -143,37 +165,50 @@ public class RadioGame : MonoBehaviour
     private void Start()
     {
         BuscarControladorDeCarreta();
+        ConectarBotonesDeInterfazEnEscena();
         EvaluarEscenaActual(SceneManager.GetActiveScene().name);
     }
 
     private void InicializarFuentesDeAudio()
     {
         AudioSource[] fuentes = GetComponents<AudioSource>();
-        if (fuentes.Length >= 2)
+        if (fuentes.Length >= 3)
         {
             fuenteRadio = fuentes[0];
             fuenteCarreta = fuentes[1];
+            fuenteUI = fuentes[2];
         }
         else
         {
-            fuenteRadio = (fuentes.Length == 1) ? fuentes[0] : gameObject.AddComponent<AudioSource>();
-            fuenteCarreta = gameObject.AddComponent<AudioSource>();
+            fuenteRadio = (fuentes.Length >= 1) ? fuentes[0] : gameObject.AddComponent<AudioSource>();
+            fuenteCarreta = (fuentes.Length >= 2) ? fuentes[1] : gameObject.AddComponent<AudioSource>();
+            fuenteUI = gameObject.AddComponent<AudioSource>();
         }
 
         fuenteRadio.playOnAwake = false;
         fuenteRadio.loop = false;
         fuenteRadio.spatialBlend = 0f;
+        fuenteRadio.priority = 160;
         fuenteRadio.volume = 0f;
 
         fuenteCarreta.playOnAwake = false;
         fuenteCarreta.loop = true;
         fuenteCarreta.spatialBlend = 0f;
+        fuenteCarreta.priority = 128;
         fuenteCarreta.volume = 0f;
+
+        fuenteUI.playOnAwake = false;
+        fuenteUI.loop = false;
+        fuenteUI.spatialBlend = 0f;
+        fuenteUI.priority = 96;
+        fuenteUI.ignoreListenerPause = true;
+        fuenteUI.volume = 1f;
     }
 
     private void AlCargarEscena(Scene escena, LoadSceneMode modoCarga)
     {
         BuscarControladorDeCarreta();
+        ConectarBotonesDeInterfazEnEscena();
         EvaluarEscenaActual(escena.name);
     }
 
@@ -205,7 +240,12 @@ public class RadioGame : MonoBehaviour
         string limpio = (nombreEscena ?? "").Trim().ToLowerInvariant();
         string sinEspacios = limpio.Replace(" ", "");
 
-        if (sinEspacios == "prologo" || sinEspacios == "tutorial")
+        if (sinEspacios == "prologo")
+        {
+            return ModoRadio.PrologoSendero;
+        }
+
+        if (sinEspacios == "tutorial")
         {
             return ModoRadio.Pasado;
         }
@@ -278,6 +318,14 @@ public class RadioGame : MonoBehaviour
     {
         ActualizarRadio();
         ActualizarSonidoCarreta();
+
+        // Revisar periódicamente por si aparecieron botones nuevos en la UI dinámicamente
+        timerEscaneoBotones += Time.unscaledDeltaTime;
+        if (timerEscaneoBotones >= 1.0f)
+        {
+            timerEscaneoBotones = 0f;
+            ConectarBotonesDeInterfazEnEscena();
+        }
     }
 
     private bool RadioEstaHabilitada()
@@ -402,9 +450,9 @@ public class RadioGame : MonoBehaviour
 
     private void IniciarPausaDeSilencioEntreCanciones()
     {
-        if (modoActual == ModoRadio.TitleCardCueca)
+        if (modoActual == ModoRadio.TitleCardCueca || modoActual == ModoRadio.PrologoSendero)
         {
-            if (repetirCuecaEnTitleCard)
+            if (repetirCuecaEnTitleCard || modoActual == ModoRadio.PrologoSendero)
             {
                 enPausaDeSilencio = true;
                 tiempoRestanteSilencio = 1.5f;
@@ -444,6 +492,11 @@ public class RadioGame : MonoBehaviour
     {
         switch (modoActual)
         {
+            case ModoRadio.PrologoSendero:
+                return cancionPrologo != null
+                    ? cancionPrologo
+                    : ElegirAleatorioSinRepetir(cancionesPasado, ref ultimoIndicePasado);
+
             case ModoRadio.Pasado:
                 return ElegirAleatorioSinRepetir(cancionesPasado, ref ultimoIndicePasado);
 
@@ -524,7 +577,7 @@ public class RadioGame : MonoBehaviour
         if (debeSonar)
         {
             float tVelocidad = Mathf.InverseLerp(velocidadMinimaParaSonar, Mathf.Max(velocidadMinimaParaSonar + 1f, velocidadParaVolumenMaximo), velocidadActual);
-            volumenObjetivo = Mathf.Lerp(volumenMaximoCarreta * 0.4f, volumenMaximoCarreta, tVelocidad);
+            volumenObjetivo = Mathf.Lerp(volumenMaximoCarreta * 0.45f, volumenMaximoCarreta, tVelocidad);
 
             if (fuenteCarreta.clip != sonidoCarretaClip)
             {
@@ -546,12 +599,63 @@ public class RadioGame : MonoBehaviour
     }
 
     // =========================================================================
+    // SONIDOS DE INTERFAZ Y BOTONES (HOVER Y CLICK EN TODO EL JUEGO)
+    // =========================================================================
+
+    /// <summary>
+    /// Recorre todos los botones y controles interactivos de la escena actual para que
+    /// suenen automáticamente al pasar el mouse por encima y al presionarlos.
+    /// </summary>
+    public void ConectarBotonesDeInterfazEnEscena()
+    {
+        if (!habilitarSonidosBotonesUI) return;
+
+        Selectable[] selectables = FindObjectsByType<Selectable>(FindObjectsInactive.Include);
+        for (int i = 0; i < selectables.Length; i++)
+        {
+            Selectable sel = selectables[i];
+            if (sel == null) continue;
+
+            // Excluir Scrollbars para no generar clicks accidentales al arrastrar barras
+            if (sel is Scrollbar) continue;
+
+            if (sel.GetComponent<RadioBotonUIListener>() == null)
+            {
+                sel.gameObject.AddComponent<RadioBotonUIListener>();
+            }
+        }
+    }
+
+    public void ReproducirSonidoHoverUI()
+    {
+        if (!habilitarSonidosBotonesUI || fuenteUI == null || sonidoClickUI == null) return;
+        if (Time.unscaledTime - ultimoTiempoHoverUI < 0.05f) return;
+
+        ultimoTiempoHoverUI = Time.unscaledTime;
+        fuenteUI.pitch = 1.08f;
+        fuenteUI.PlayOneShot(sonidoClickUI, volumenClickUI * factorVolumenHover);
+    }
+
+    public void ReproducirSonidoClickUI()
+    {
+        if (!habilitarSonidosBotonesUI || fuenteUI == null || sonidoClickUI == null) return;
+
+        fuenteUI.pitch = 1.0f;
+        fuenteUI.PlayOneShot(sonidoClickUI, volumenClickUI);
+    }
+
+    // =========================================================================
     // AUTO-CARGA EN EDITOR DE LAS CARPETAS PASADO, ACTUALIDAD Y SONIDOS EXTRAS
     // =========================================================================
 
 #if UNITY_EDITOR
     private void OnValidate()
     {
+        if (cancionPrologo == null)
+        {
+            cancionPrologo = BuscarClipPorNombre("Assets/Musica/Pasado", "Sendero");
+        }
+
         if (cancionesPasado == null || cancionesPasado.Count == 0)
         {
             cancionesPasado = CargarClipsDesdeCarpeta("Assets/Musica/Pasado");
@@ -570,6 +674,11 @@ public class RadioGame : MonoBehaviour
         if (sonidoCarretaClip == null)
         {
             sonidoCarretaClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Musica/Sonidos extras/SonidoCarreta.mp3");
+        }
+
+        if (sonidoClickUI == null)
+        {
+            sonidoClickUI = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Musica/Sonidos extras/ClickGenerico (mp3cut.net).mp3");
         }
     }
 
@@ -604,4 +713,36 @@ public class RadioGame : MonoBehaviour
         return null;
     }
 #endif
+}
+
+/// <summary>
+/// Componente ligero que se añade automáticamente a los botones e interfaces del juego
+/// para reproducir el sonido de click al pasar el mouse y al presionar.
+/// </summary>
+public class RadioBotonUIListener : MonoBehaviour, IPointerEnterHandler, IPointerDownHandler
+{
+    private Selectable selectable;
+
+    private void Awake()
+    {
+        selectable = GetComponent<Selectable>();
+    }
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (selectable != null && !selectable.interactable) return;
+        if (RadioGame.Instance != null)
+        {
+            RadioGame.Instance.ReproducirSonidoHoverUI();
+        }
+    }
+
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (selectable != null && !selectable.interactable) return;
+        if (RadioGame.Instance != null)
+        {
+            RadioGame.Instance.ReproducirSonidoClickUI();
+        }
+    }
 }

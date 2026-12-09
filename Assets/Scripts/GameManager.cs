@@ -647,16 +647,19 @@ public class GameManager : MonoBehaviour
 
         if (GUI.Button(new Rect(xBoton, yMenu + 80f, anchoBoton, altoBoton), "Reanudar (Esc)", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             ReanudarJuegoDeEscape();
         }
 
         if (GUI.Button(new Rect(xBoton, yMenu + 134f, anchoBoton, altoBoton), "Reiniciar", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             ReiniciarEscenaActual();
         }
 
         if (GUI.Button(new Rect(xBoton, yMenu + 188f, anchoBoton, altoBoton), "Salir del Juego", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             SalirDelJuego();
         }
     }

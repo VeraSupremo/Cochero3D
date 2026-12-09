@@ -142,6 +142,20 @@ public class GameManager : MonoBehaviour
     public int nightsInCurrentPhase = 0;
 
     // =========================================================================
+    // APARTADO 7: CONTROL DE RADIO Y SONIDO DE CARRETA (RadioGame)
+    // =========================================================================
+
+    [Header("7. Control de Radio y Sonido de Carreta (RadioGame)")]
+    [Tooltip("Referencia al objeto RadioGame. Si se deja vacío, se busca automáticamente en la escena.")]
+    public RadioGame radioGame;
+
+    [Tooltip("Desmarca esta casilla para deshabilitar la música de la radio en todas las escenas")]
+    public bool radioHabilitada = true;
+
+    [Tooltip("Desmarca esta casilla para deshabilitar el sonido de la carreta (SonidoCarreta.mp3) al avanzar")]
+    public bool sonidoCarretaHabilitado = true;
+
+    // =========================================================================
     // INICIALIZACION Y UPDATE (DETECCION DE ESCAPE)
     // =========================================================================
 
@@ -154,6 +168,7 @@ public class GameManager : MonoBehaviour
             InicializarNivelesPorDefecto();
             InicializarCatalogoPersonajesPorDefecto();
             AsegurarReferenciaScriptDialogos();
+            AsegurarReferenciaRadioGame();
 
             if (panelMenuPausaCanvas != null)
             {
@@ -295,6 +310,42 @@ public class GameManager : MonoBehaviour
         {
             scriptDeDialogos = gameObject.AddComponent<SistemaDialogos>();
         }
+    }
+
+    private void AsegurarReferenciaRadioGame()
+    {
+        if (radioGame != null) return;
+
+        radioGame = RadioGame.Instance != null ? RadioGame.Instance : FindAnyObjectByType<RadioGame>();
+        if (radioGame == null)
+        {
+            GameObject objRadio = new GameObject("RadioGame");
+            radioGame = objRadio.AddComponent<RadioGame>();
+        }
+    }
+
+    /// <summary>
+    /// Habilita o deshabilita la música de la radio desde código o botones UI.
+    /// </summary>
+    public void SetRadioHabilitada(bool habilitada)
+    {
+        radioHabilitada = habilitada;
+    }
+
+    /// <summary>
+    /// Habilita o deshabilita el sonido de la carreta al avanzar desde código o botones UI.
+    /// </summary>
+    public void SetSonidoCarretaHabilitado(bool habilitado)
+    {
+        sonidoCarretaHabilitado = habilitado;
+    }
+
+    /// <summary>
+    /// Alterna entre encender y apagar la radio.
+    /// </summary>
+    public void AlternarRadio()
+    {
+        radioHabilitada = !radioHabilitada;
     }
 
     // =========================================================================
@@ -596,16 +647,19 @@ public class GameManager : MonoBehaviour
 
         if (GUI.Button(new Rect(xBoton, yMenu + 80f, anchoBoton, altoBoton), "Reanudar (Esc)", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             ReanudarJuegoDeEscape();
         }
 
         if (GUI.Button(new Rect(xBoton, yMenu + 134f, anchoBoton, altoBoton), "Reiniciar", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             ReiniciarEscenaActual();
         }
 
         if (GUI.Button(new Rect(xBoton, yMenu + 188f, anchoBoton, altoBoton), "Salir del Juego", estiloBoton))
         {
+            if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             SalirDelJuego();
         }
     }

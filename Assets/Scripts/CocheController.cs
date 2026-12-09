@@ -133,6 +133,13 @@ public class CrazyCarriageController : MonoBehaviour
     public bool isBraking;
     public int spacePressCount;
 
+    [Header("Truco Desarrollador (Tecla J)")]
+    [Tooltip("Activa o desactiva (con la tecla J) andar a máxima velocidad sin límites de tiempo ni usos")]
+    public bool trucoVelocidadMaximaInfinita = false;
+
+    [Tooltip("Velocidad opcional para el truco (0 = usa 'fastSpeed', la máxima velocidad normal del carruaje)")]
+    public float velocidadTrucoDesarrollador = 0f;
+
     [Tooltip("Indica si el vehículo está tocando el suelo")]
     public bool enContactoConSuelo = true;
 
@@ -390,6 +397,7 @@ public class CrazyCarriageController : MonoBehaviour
         if (Time.timeScale <= 0.0001f || estaRespawnando) return;
 
         bool spacePressed = false;
+        bool jPressed = false;
         turnInput = 0f;
         shiftHeld = false;
         isBraking = false;
@@ -398,6 +406,7 @@ public class CrazyCarriageController : MonoBehaviour
         try
         {
             if (Input.GetKeyDown(KeyCode.Space)) spacePressed = true;
+            if (Input.GetKeyDown(KeyCode.J)) jPressed = true;
             if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) shiftHeld = true;
             if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) isBraking = true;
             turnInput = Input.GetAxisRaw("Horizontal");
@@ -409,6 +418,7 @@ public class CrazyCarriageController : MonoBehaviour
         if (Keyboard.current != null)
         {
             if (Keyboard.current.spaceKey.wasPressedThisFrame) spacePressed = true;
+            if (Keyboard.current.jKey.wasPressedThisFrame) jPressed = true;
             if (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed) shiftHeld = true;
             if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) isBraking = true;
 
@@ -419,7 +429,19 @@ public class CrazyCarriageController : MonoBehaviour
         }
 #endif
 
-        if (spacePressed && !isBraking)
+        if (jPressed)
+        {
+            AlternarTrucoVelocidadMaxima();
+        }
+
+        if (trucoVelocidadMaximaInfinita)
+        {
+            currentStage = MovementStage.GalopeRapido;
+            targetMaxSpeed = (velocidadTrucoDesarrollador > 0.1f) ? velocidadTrucoDesarrollador : fastSpeed;
+            lastInputTime = Time.time;
+            sprintTimer = 0f;
+        }
+        else if (spacePressed && !isBraking)
         {
             spacePressCount++;
             lastInputTime = Time.time;
@@ -803,8 +825,45 @@ public class CrazyCarriageController : MonoBehaviour
             UpdateCarriageTrailer(true);
         }
 
+        Physics.SyncTransforms();
+
         if (corrutinaParpadeoActual != null) StopCoroutine(corrutinaParpadeoActual);
         corrutinaParpadeoActual = StartCoroutine(CorrutinaParpadeoDano());
+    }
+
+    /// <summary>
+    /// Igual que EjecutarRespawnPorCaidaOVolcamiento, pero además empuja al vehículo
+    /// varios metros hacia atrás/adentro para que nunca quede atorado en los límites del mapa.
+    /// </summary>
+    public void EjecutarRespawnDesdeLimite(Vector3 direccionRetroceso, float distanciaExtra, string razon = "")
+    {
+        if (estaRespawnando) return;
+
+        Vector3 dirPlana = new Vector3(direccionRetroceso.x, 0f, direccionRetroceso.z);
+        if (dirPlana.sqrMagnitude < 0.001f)
+        {
+            dirPlana = -GetWorldForward();
+        }
+        dirPlana.Normalize();
+
+        // Retroceder la posición segura guardada para alejarla bien de la pared límite
+        Vector3 posRetrocedida = ultimaPosicionSeguraCaballos + (dirPlana * Mathf.Max(0f, distanciaExtra));
+        if (ObtenerDatosSuelo(posRetrocedida, out RaycastHit hitSuelo))
+        {
+            posRetrocedida.y = hitSuelo.point.y + offsetRealCaballosY;
+        }
+
+        ultimaPosicionSeguraCaballos = posRetrocedida;
+
+        if (carrozaTransform != null)
+        {
+            Vector3 forwardSeguro = ultimaRotacionSeguraCaballos * localForwardAxis;
+            forwardSeguro.y = 0f;
+            if (forwardSeguro.sqrMagnitude < 0.001f) forwardSeguro = -dirPlana;
+            ultimaPosicionSeguraCarroza = posRetrocedida - (forwardSeguro.normalized * hitchDistance);
+        }
+
+        EjecutarRespawnPorCaidaOVolcamiento(razon);
     }
 
     private IEnumerator CorrutinaParpadeoDano()
@@ -896,6 +955,9 @@ public class CrazyCarriageController : MonoBehaviour
 
     private void HandleTimers()
     {
+        // Si el truco de desarrollador (Tecla J) está activo, no decae la velocidad ni expira el galope rápido
+        if (trucoVelocidadMaximaInfinita) return;
+
         if (Time.time - lastInputTime > inputWindowTime && currentStage != MovementStage.Detenido)
         {
             spacePressCount = Mathf.Max(0, spacePressCount - 3);
@@ -915,6 +977,29 @@ public class CrazyCarriageController : MonoBehaviour
                 spacePressCount = 6;
                 SetStage(MovementStage.Medio);
             }
+        }
+    }
+
+    /// <summary>
+    /// Activa o desactiva el truco de desarrollador (Tecla J) para andar a máxima velocidad sin límites.
+    /// </summary>
+    public void AlternarTrucoVelocidadMaxima()
+    {
+        trucoVelocidadMaximaInfinita = !trucoVelocidadMaximaInfinita;
+
+        if (trucoVelocidadMaximaInfinita)
+        {
+            SetStage(MovementStage.GalopeRapido);
+            targetMaxSpeed = (velocidadTrucoDesarrollador > 0.1f) ? velocidadTrucoDesarrollador : fastSpeed;
+            lastInputTime = Time.time;
+            sprintTimer = 0f;
+            Debug.Log("[DEV CHEAT] Velocidad máxima sin límites ACTIVADA (Tecla J). Presiona J de nuevo para desactivar.");
+        }
+        else
+        {
+            spacePressCount = 0;
+            SetStage(MovementStage.Detenido);
+            Debug.Log("[DEV CHEAT] Velocidad máxima sin límites DESACTIVADA (Tecla J).");
         }
     }
 

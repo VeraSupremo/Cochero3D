@@ -701,6 +701,9 @@ public class CrazyCarriageController : MonoBehaviour
             if (h.transform == transform || h.transform.IsChildOf(transform)) continue;
             if (carrozaTransform != null && (h.transform == carrozaTransform || h.transform.IsChildOf(carrozaTransform))) continue;
 
+            // Ignorar vehículos estacionados (autos, camionetas, camiones, micros) para que nunca se tomen como rampa/suelo
+            if (ColisionadorCallesYVeredas.EsVehiculoEnJerarquia(h.transform)) continue;
+
             // Debe ser una superficie transitable (el vector normal apunta mayormente hacia arriba, no paredes ni techos)
             if (Vector3.Dot(h.normal, Vector3.up) < 0.25f) continue;
 

@@ -104,9 +104,28 @@ public class CameraTopDown : MonoBehaviour
 
         // Ajustar el Near Clip Plane para que nunca corte paredes cercanas
         Camera cam = GetComponent<Camera>();
-        if (cam != null && cam.nearClipPlane > 0.15f)
+        if (cam != null)
         {
-            cam.nearClipPlane = 0.15f;
+            if (cam.nearClipPlane > 0.15f)
+            {
+                cam.nearClipPlane = 0.15f;
+            }
+
+            // Desactivar cualquier cámara extra importada desde un FBX (ej. Camara_Principal)
+            // que compita en el Display principal contra la Main Camera del juego
+            Camera[] todasLasCamaras = FindObjectsByType<Camera>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < todasLasCamaras.Length; i++)
+            {
+                Camera otra = todasLasCamaras[i];
+                if (otra == null || otra == cam) continue;
+                if (otra.targetTexture != null) continue; // Respetar MiniMapCamera u otras RenderTextures
+                if (otra.targetDisplay != cam.targetDisplay) continue;
+                if (otra.GetComponent<CameraTopDown>() != null) continue;
+
+                otra.enabled = false;
+                AudioListener listenerExtra = otra.GetComponent<AudioListener>();
+                if (listenerExtra != null) listenerExtra.enabled = false;
+            }
         }
 
         BuscarObjetivoAutomaticamente();

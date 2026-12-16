@@ -1286,11 +1286,17 @@ public class MissionManager : MonoBehaviour
         if (indicadorTeclaEPersonalizadoUI != null) return;
         if (!jugadorEnAreaDeAceptacion && !jugadorEnAreaDeEntrega) return;
 
-        float tamanoCuadrado = 44f;
-        float posX = (Screen.width - tamanoCuadrado) * 0.5f;
-        float posY = Screen.height - tamanoCuadrado - 42f;
-
         Color colorOriginal = GUI.color;
+        Matrix4x4 matrizOriginal = GUI.matrix;
+
+        float escala = Mathf.Max(0.4f, Screen.height / 720f);
+        float anchoVirtual = Screen.width / escala;
+        float altoVirtual = 720f;
+        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(escala, escala, 1f));
+
+        float tamanoCuadrado = 44f;
+        float posX = (anchoVirtual - tamanoCuadrado) * 0.5f;
+        float posY = altoVirtual - tamanoCuadrado - 42f;
 
         GUI.color = new Color(0.1f, 0.1f, 0.1f, 0.92f);
         GUI.DrawTexture(new Rect(posX - 3f, posY - 3f, tamanoCuadrado + 6f, tamanoCuadrado + 6f), Texture2D.whiteTexture);
@@ -1319,6 +1325,7 @@ public class MissionManager : MonoBehaviour
 
         GUI.Label(new Rect(posX - 60f, posY + tamanoCuadrado + 4f, tamanoCuadrado + 120f, 22f), textoAccion, estiloSubtitulo);
 
+        GUI.matrix = matrizOriginal;
         GUI.color = colorOriginal;
     }
 

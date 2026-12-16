@@ -109,14 +109,41 @@ public class NarrationManager : MonoBehaviour
 
         Cartel poster = _posters[index];
 
-        if (index >= 1)
+        bool tieneTextoInferior = !string.IsNullOrWhiteSpace(poster.bottomMessage);
+
+        // Mantener auto-ajuste responsivo y centrado estricto entre las filigranas en 480p, 720p, 1080p, 4:3 y 16:9
+        if (text1 != null)
         {
-            text1.fontSize = 20;
-            text2.fontSize = 20;
+            text1.enableAutoSizing = true;
+            text1.fontSizeMin = 20f;
+            text1.fontSizeMax = (index >= 1) ? 46f : 64f;
+            text1.alignment = TextAlignmentOptions.Center;
+
+            RectTransform rt1 = text1.rectTransform;
+            rt1.anchorMin = new Vector2(0.1f, 0.5f);
+            rt1.anchorMax = new Vector2(0.9f, 0.5f);
+            rt1.pivot = new Vector2(0.5f, 0.5f);
+            rt1.anchoredPosition = tieneTextoInferior ? new Vector2(0f, 65f) : Vector2.zero;
+            rt1.sizeDelta = new Vector2(0f, tieneTextoInferior ? 120f : 220f);
         }
 
-        text1.text = poster.topMessage ?? string.Empty;
-        text2.text = poster.bottomMessage ?? string.Empty;
+        if (text2 != null)
+        {
+            text2.enableAutoSizing = true;
+            text2.fontSizeMin = 18f;
+            text2.fontSizeMax = (index >= 1) ? 42f : 52f;
+            text2.alignment = TextAlignmentOptions.Center;
+
+            RectTransform rt2 = text2.rectTransform;
+            rt2.anchorMin = new Vector2(0.1f, 0.5f);
+            rt2.anchorMax = new Vector2(0.9f, 0.5f);
+            rt2.pivot = new Vector2(0.5f, 0.5f);
+            rt2.anchoredPosition = new Vector2(0f, -65f);
+            rt2.sizeDelta = new Vector2(0f, 120f);
+        }
+
+        text1.text = (poster.topMessage ?? string.Empty).Trim();
+        text2.text = (poster.bottomMessage ?? string.Empty).Trim();
     }
 
     // Recorre todos los carteles en orden y carga la siguiente escena al terminar

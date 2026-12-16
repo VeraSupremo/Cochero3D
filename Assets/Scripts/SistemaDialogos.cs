@@ -345,16 +345,23 @@ public class SistemaDialogos : MonoBehaviour
         if (indiceTurnoActual >= secuenciaActual.Count) return;
 
         Color colorOriginal = GUI.color;
+        Matrix4x4 matrizOriginal = GUI.matrix;
+
+        // Escalado responsivo para que el diálogo se lea bien en 480p, 720p, 1080p, 4:3 y 16:9
+        float escala = Mathf.Max(0.4f, Screen.height / 720f);
+        float anchoVirtual = Screen.width / escala;
+        float altoVirtual = 720f;
+        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(escala, escala, 1f));
 
         // 1. FONDO NEGRO MEDIO TRANSPARENTE EN TODA LA PANTALLA
         // se puede cambiar si se hace un diseño de bloque
         GUI.color = colorFondoPantallaOscura;
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(0f, 0f, anchoVirtual, altoVirtual), Texture2D.whiteTexture);
 
-        float anchoCaja = Mathf.Min(820f, Screen.width - 60f);
+        float anchoCaja = Mathf.Min(820f, anchoVirtual - 60f);
         float altoCaja = 165f;
-        float posX = (Screen.width - anchoCaja) * 0.5f;
-        float posY = Screen.height - altoCaja - 35f;
+        float posX = (anchoVirtual - anchoCaja) * 0.5f;
+        float posY = altoVirtual - altoCaja - 35f;
 
         // 2. BLOQUE / CAJA PRINCIPAL DE DIALOGO (USA TU SPRITE SI LO ASIGNASTE, O COLOR SOLIDO SI ESTA VACIO)
         Sprite bloqueAUsar = spriteBloqueDeDialogo;
@@ -428,6 +435,9 @@ public class SistemaDialogos : MonoBehaviour
         GUI.Label(new Rect(posX + margenTextoIzquierdo, posY + altoCaja - 30f, anchoAreaTexto, 22f),
             $"Presiona [E] o [Espacio] para continuar ({indiceTurnoActual + 1}/{secuenciaActual.Count})",
             estiloContinuar);
+
+        GUI.matrix = matrizOriginal;
+        GUI.color = colorOriginal;
     }
 
     private void DibujarSpriteEnOnGUI(Rect areaDestino, Sprite sprite)

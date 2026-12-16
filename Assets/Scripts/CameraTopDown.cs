@@ -112,7 +112,8 @@ public class CameraTopDown : MonoBehaviour
             }
 
             // Desactivar cualquier cámara extra importada desde un FBX (ej. Camara_Principal)
-            // que compita en el Display principal contra la Main Camera del juego
+            // que compita en el Display principal contra la Main Camera del juego,
+            // respetando cámaras de RenderTexture y cámaras dedicadas exclusivamente a la UI (UI_Camera)
             Camera[] todasLasCamaras = FindObjectsByType<Camera>(FindObjectsInactive.Exclude);
             for (int i = 0; i < todasLasCamaras.Length; i++)
             {
@@ -121,6 +122,8 @@ public class CameraTopDown : MonoBehaviour
                 if (otra.targetTexture != null) continue; // Respetar MiniMapCamera u otras RenderTextures
                 if (otra.targetDisplay != cam.targetDisplay) continue;
                 if (otra.GetComponent<CameraTopDown>() != null) continue;
+                if (otra.name == "UI_Camera" || otra.cullingMask == (1 << 5)) continue;
+                if (otra.clearFlags == CameraClearFlags.Depth && otra.depth > cam.depth) continue;
 
                 otra.enabled = false;
                 AudioListener listenerExtra = otra.GetComponent<AudioListener>();

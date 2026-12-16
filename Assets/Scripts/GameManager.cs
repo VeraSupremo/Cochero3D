@@ -605,15 +605,22 @@ public class GameManager : MonoBehaviour
         if (!juegoPausadoPorEscape || panelMenuPausaCanvas != null) return;
 
         Color colorOriginal = GUI.color;
+        Matrix4x4 matrizOriginal = GUI.matrix;
+
+        // Escalado responsivo para 480p, 720p, 1080p, 4:3 y 16:9
+        float escala = Mathf.Max(0.4f, Screen.height / 720f);
+        float anchoVirtual = Screen.width / escala;
+        float altoVirtual = 720f;
+        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(escala, escala, 1f));
 
         // Fondo negro medio transparente cubriendo toda la pantalla
         GUI.color = new Color(0f, 0f, 0f, 0.75f);
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(0f, 0f, anchoVirtual, altoVirtual), Texture2D.whiteTexture);
 
-        float anchoMenu = 480f;
-        float altoMenu = 360f;
-        float xMenu = (Screen.width - anchoMenu) * 0.5f;
-        float yMenu = (Screen.height - altoMenu) * 0.5f;
+        float anchoMenu = Mathf.Min(480f, anchoVirtual - 60f);
+        float altoMenu = 320f;
+        float xMenu = (anchoVirtual - anchoMenu) * 0.5f;
+        float yMenu = (altoVirtual - altoMenu) * 0.5f;
 
         // Caja central del menú de pausa
         GUI.color = new Color(0.08f, 0.08f, 0.12f, 0.96f);
@@ -662,6 +669,9 @@ public class GameManager : MonoBehaviour
             if (RadioGame.Instance != null) RadioGame.Instance.ReproducirSonidoClickUI();
             SalirDelJuego();
         }
+
+        GUI.matrix = matrizOriginal;
+        GUI.color = colorOriginal;
     }
 
     private bool SePresionoTeclaEscape()

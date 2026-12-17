@@ -5032,7 +5032,8 @@ PrefabInstance:
       value: Cochero_House3 (1)
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: -835925095331153743, guid: 4fc1081636a7597449943a72665fb477, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4fc1081636a7597449943a72665fb477, type: 3}

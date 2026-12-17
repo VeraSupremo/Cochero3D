@@ -23,8 +23,8 @@ public class MicroMovilController : MonoBehaviour
     public float suavizadoGiro = 6f;
 
     [Header("Orientación del Modelo 3D (Blender FBX)")]
-    [Tooltip("Eje local del modelo que apunta hacia adelante (en los FBX de micro desde Blender es X+)")]
-    public SplineComponent.AlignAxis ejeFrontalModelo = SplineComponent.AlignAxis.XAxis;
+    [Tooltip("Eje local del modelo que apunta hacia adelante (en el FBX de la micro es X- para que la cabina vaya al frente)")]
+    public SplineComponent.AlignAxis ejeFrontalModelo = SplineComponent.AlignAxis.NegativeXAxis;
 
     [Tooltip("Eje local del modelo que apunta hacia el techo (en los FBX de micro desde Blender es Z+)")]
     public SplineComponent.AlignAxis ejeSuperiorModelo = SplineComponent.AlignAxis.ZAxis;

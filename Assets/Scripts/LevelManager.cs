@@ -16,9 +16,10 @@ public class LevelManager : MonoBehaviour
         }
         else
         {
-            // Juego Normal: El tiempo fluye
+            // Juego Normal: El tiempo fluye (cada noche / fase lunar dura ~7 minutos = 420s para 9 horas de 21:00 a 06:00)
             GlobalTimeManager.Instance.isTimePaused = false;
-            GlobalTimeManager.Instance.realSecondsPerHour = 60f; // 1 hora de juego = 1 minuto real
+            GlobalTimeManager.Instance.duracionFaseLunarMinutos = 7f;
+            GlobalTimeManager.Instance.RecalcularSegundosPorHora();
             GlobalTimeManager.Instance.currentHour = 21f;        // Forzar el inicio de la noche a las 21:00
 
             //Leer fase lunar desde el GameManager

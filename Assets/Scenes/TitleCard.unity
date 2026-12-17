@@ -1140,10 +1140,10 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 5999365db843464449eb0c24aeb2dd03, type: 3}
   - {fileID: 8300000, guid: c2a3eb37257056840af23ec41865a5d5, type: 3}
   sonidoCarretaClip: {fileID: 8300000, guid: 4c326d8974bc9154cbeedd1d0cd08567, type: 3}
-  volumenMaximoCarreta: 0.32
+  volumenMaximoCarreta: 0.78
   velocidadMinimaParaSonar: 0.35
-  velocidadParaVolumenMaximo: 16
-  suavizadoVolumenCarreta: 4.5
+  velocidadParaVolumenMaximo: 11
+  suavizadoVolumenCarreta: 6
   volumenMusicaRadio: 0.22
   tiempoFadeEntreCanciones: 1.8
   tiempoSilencioMinimo: 2

@@ -1038,6 +1038,47 @@ public class MissionManager : MonoBehaviour
         estadoActual = MissionState.EsperandoNuevaOrden;
     }
 
+    /// <summary>
+    /// Se ejecuta cuando termina una fase lunar y comienza la nueva fase:
+    /// - Si había una Misión Principal aceptada en curso, la detiene y vuelve a dejarla disponible
+    ///   para aceptarse con [E] en la nueva fase lunar.
+    /// - Si había una Misión Secundaria aceptada sin completar, la da por terminada y otorga su puntaje base.
+    /// </summary>
+    public void GestionarMisionPorCambioDeFaseLunar()
+    {
+        if (misionAceptadaActual == null) return;
+
+        if (categoriaActiva == MissionCategory.MisionPrincipalHistoria)
+        {
+            string nombreMision = misionAceptadaActual.nombreReferencia;
+
+            if (misionAceptadaActual.puntosIntermedios != null)
+            {
+                foreach (var punto in misionAceptadaActual.puntosIntermedios)
+                {
+                    if (punto != null) punto.yaFueActivado = false;
+                }
+            }
+
+            Debug.Log($"[MissionManager] Cambio de fase lunar: se detuvo la Misión Principal '{nombreMision}'. Deberás volver a aceptarla en la nueva fase.");
+            LanzarSiguienteMisionPrincipal();
+        }
+        else
+        {
+            string nombreMision = misionAceptadaActual.nombreReferencia;
+            int nivel = misionAceptadaActual.nivelDeMision;
+            int puntosAsignados = 0;
+
+            if (GameManager.Instance != null)
+            {
+                puntosAsignados = GameManager.Instance.CalcularYOtorgarPuntosPorMision(nivel, false, true);
+            }
+
+            Debug.Log($"[MissionManager] Cambio de fase lunar: Misión Secundaria '{nombreMision}' dada por terminada. Puntaje asignado: +{puntosAsignados} pts.");
+            IniciarEsperaParaNuevaMision();
+        }
+    }
+
     // =========================================================================
     // CAMBIO DE ESCENA O NIVEL AL TERMINAR UNA MISION PRINCIPAL
     // =========================================================================

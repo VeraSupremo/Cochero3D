@@ -55,16 +55,16 @@ public class RadioGame : MonoBehaviour
     public AudioClip sonidoCarretaClip;
 
     [Tooltip("Volumen máximo del sonido de la carreta (claro y agradable sobre la música ambiental)")]
-    [Range(0f, 1f)] public float volumenMaximoCarreta = 0.32f;
+    [Range(0f, 1f)] public float volumenMaximoCarreta = 0.78f;
 
     [Tooltip("Velocidad mínima de la carreta para empezar a sonar")]
     public float velocidadMinimaParaSonar = 0.35f;
 
     [Tooltip("Velocidad a la que el sonido de la carreta alcanza su volumen máximo configurado")]
-    public float velocidadParaVolumenMaximo = 16f;
+    public float velocidadParaVolumenMaximo = 11f;
 
     [Tooltip("Qué tan rápido sube o baja el volumen de la carreta al acelerar o frenar")]
-    public float suavizadoVolumenCarreta = 4.5f;
+    public float suavizadoVolumenCarreta = 6.0f;
 
     // =========================================================================
     // 3. CONFIGURACION ESTILO RADIO (TRANSICIONES Y SILENCIOS)
@@ -128,6 +128,7 @@ public class RadioGame : MonoBehaviour
     private float factorFadeActual = 0f;
     private float tiempoReproduccionActual = 0f;
     private bool haciendoFadeSalida = false;
+    private bool radioPausadaPorDeshabilitar = false;
     private ModoRadio modoPendienteTrasFade = ModoRadio.Ninguno;
     private bool tieneModoPendiente = false;
     private float timerBusquedaCarreta = 0f;
@@ -145,11 +146,29 @@ public class RadioGame : MonoBehaviour
             Instance = this;
             DontDestroyOnLoad(gameObject);
             InicializarFuentesDeAudio();
+#if UNITY_EDITOR
+            CargarClipsEnEditorSiFaltan();
+#endif
         }
         else if (Instance != this)
         {
+            Instance.AdoptarClipsSiFaltan(this);
             Destroy(gameObject);
         }
+    }
+
+    private void AdoptarClipsSiFaltan(RadioGame otro)
+    {
+        if (otro == null) return;
+
+        if (cancionPrologo == null && otro.cancionPrologo != null) cancionPrologo = otro.cancionPrologo;
+        if ((cancionesPasado == null || cancionesPasado.Count == 0) && otro.cancionesPasado != null && otro.cancionesPasado.Count > 0)
+            cancionesPasado = new List<AudioClip>(otro.cancionesPasado);
+        if (cancionTitleCard == null && otro.cancionTitleCard != null) cancionTitleCard = otro.cancionTitleCard;
+        if ((cancionesActualidad == null || cancionesActualidad.Count == 0) && otro.cancionesActualidad != null && otro.cancionesActualidad.Count > 0)
+            cancionesActualidad = new List<AudioClip>(otro.cancionesActualidad);
+        if (sonidoCarretaClip == null && otro.sonidoCarretaClip != null) sonidoCarretaClip = otro.sonidoCarretaClip;
+        if (sonidoClickUI == null && otro.sonidoClickUI != null) sonidoClickUI = otro.sonidoClickUI;
     }
 
     private void OnEnable()
@@ -164,6 +183,8 @@ public class RadioGame : MonoBehaviour
 
     private void Start()
     {
+        InicializarFuentesDeAudio();
+        AsegurarAudioListenerActivo();
         BuscarControladorDeCarreta();
         ConectarBotonesDeInterfazEnEscena();
         EvaluarEscenaActual(SceneManager.GetActiveScene().name);
@@ -185,28 +206,75 @@ public class RadioGame : MonoBehaviour
             fuenteUI = gameObject.AddComponent<AudioSource>();
         }
 
-        fuenteRadio.playOnAwake = false;
-        fuenteRadio.loop = false;
-        fuenteRadio.spatialBlend = 0f;
-        fuenteRadio.priority = 160;
+        ConfigurarFuente2D(fuenteRadio, loop: false, prioridad: 160, ignorePause: true);
         fuenteRadio.volume = 0f;
 
-        fuenteCarreta.playOnAwake = false;
-        fuenteCarreta.loop = true;
-        fuenteCarreta.spatialBlend = 0f;
-        fuenteCarreta.priority = 128;
+        ConfigurarFuente2D(fuenteCarreta, loop: true, prioridad: 128, ignorePause: false);
         fuenteCarreta.volume = 0f;
 
-        fuenteUI.playOnAwake = false;
-        fuenteUI.loop = false;
-        fuenteUI.spatialBlend = 0f;
-        fuenteUI.priority = 96;
-        fuenteUI.ignoreListenerPause = true;
+        ConfigurarFuente2D(fuenteUI, loop: false, prioridad: 96, ignorePause: true);
         fuenteUI.volume = 1f;
+    }
+
+    private void ConfigurarFuente2D(AudioSource fuente, bool loop, int prioridad, bool ignorePause)
+    {
+        if (fuente == null) return;
+        fuente.enabled = true;
+        fuente.mute = false;
+        fuente.playOnAwake = false;
+        fuente.loop = loop;
+        fuente.spatialBlend = 0f;
+        fuente.priority = prioridad;
+        fuente.ignoreListenerPause = ignorePause;
+        fuente.ignoreListenerVolume = false;
+        fuente.bypassEffects = false;
+        fuente.bypassListenerEffects = false;
+        fuente.bypassReverbZones = false;
+    }
+
+    private void AsegurarAudioListenerActivo()
+    {
+        AudioListener.pause = false;
+
+        AudioListener[] listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude);
+        bool hayUnoActivo = false;
+        for (int i = 0; i < listeners.Length; i++)
+        {
+            if (listeners[i] != null && listeners[i].enabled && listeners[i].gameObject.activeInHierarchy)
+            {
+                if (!hayUnoActivo)
+                {
+                    hayUnoActivo = true;
+                }
+                else
+                {
+                    listeners[i].enabled = false;
+                }
+            }
+        }
+
+        if (!hayUnoActivo)
+        {
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                AudioListener al = cam.GetComponent<AudioListener>();
+                if (al == null) al = cam.gameObject.AddComponent<AudioListener>();
+                al.enabled = true;
+            }
+            else
+            {
+                AudioListener al = GetComponent<AudioListener>();
+                if (al == null) al = gameObject.AddComponent<AudioListener>();
+                al.enabled = true;
+            }
+        }
     }
 
     private void AlCargarEscena(Scene escena, LoadSceneMode modoCarga)
     {
+        InicializarFuentesDeAudio();
+        AsegurarAudioListenerActivo();
         BuscarControladorDeCarreta();
         ConectarBotonesDeInterfazEnEscena();
         EvaluarEscenaActual(escena.name);
@@ -360,6 +428,7 @@ public class RadioGame : MonoBehaviour
             if (factorFadeActual <= 0.001f && fuenteRadio.isPlaying)
             {
                 fuenteRadio.Pause();
+                radioPausadaPorDeshabilitar = true;
             }
             return;
         }
@@ -367,12 +436,18 @@ public class RadioGame : MonoBehaviour
         // Si estaba pausada porque fue deshabilitada, reanudamos o lanzamos canción
         if (!fuenteRadio.isPlaying && !enPausaDeSilencio && !haciendoFadeSalida)
         {
-            if (fuenteRadio.clip != null && fuenteRadio.time > 0.05f && fuenteRadio.time < fuenteRadio.clip.length - 0.1f)
+            if (radioPausadaPorDeshabilitar && fuenteRadio.clip != null && fuenteRadio.time > 0.05f && fuenteRadio.time < fuenteRadio.clip.length - 0.1f)
             {
+                radioPausadaPorDeshabilitar = false;
                 fuenteRadio.UnPause();
+                if (!fuenteRadio.isPlaying)
+                {
+                    fuenteRadio.Play();
+                }
             }
             else
             {
+                radioPausadaPorDeshabilitar = false;
                 ReproducirSiguienteCancionDelModoActual();
             }
         }
@@ -565,7 +640,18 @@ public class RadioGame : MonoBehaviour
                             (GameManager.Instance != null &&
                              (GameManager.Instance.juegoDetenidoPorDialogo || GameManager.Instance.juegoPausadoPorEscape));
 
-        float velocidadActual = (carriageController != null) ? carriageController.currentSpeed : 0f;
+        float velocidadActual = 0f;
+        if (carriageController != null)
+        {
+            velocidadActual = Mathf.Abs(carriageController.currentSpeed);
+            Rigidbody rbCarreta = carriageController.GetComponent<Rigidbody>();
+            if (rbCarreta != null)
+            {
+                float velocidadRb = new Vector2(rbCarreta.linearVelocity.x, rbCarreta.linearVelocity.z).magnitude;
+                velocidadActual = Mathf.Max(velocidadActual, velocidadRb);
+            }
+        }
+
         bool debeSonar = SonidoCarretaEstaHabilitado() &&
                          !juegoPausado &&
                          carriageController != null &&
@@ -577,12 +663,16 @@ public class RadioGame : MonoBehaviour
         if (debeSonar)
         {
             float tVelocidad = Mathf.InverseLerp(velocidadMinimaParaSonar, Mathf.Max(velocidadMinimaParaSonar + 1f, velocidadParaVolumenMaximo), velocidadActual);
-            volumenObjetivo = Mathf.Lerp(volumenMaximoCarreta * 0.45f, volumenMaximoCarreta, tVelocidad);
+            volumenObjetivo = Mathf.Lerp(volumenMaximoCarreta * 0.65f, volumenMaximoCarreta, tVelocidad);
 
             if (fuenteCarreta.clip != sonidoCarretaClip)
             {
                 fuenteCarreta.clip = sonidoCarretaClip;
             }
+
+            fuenteCarreta.enabled = true;
+            fuenteCarreta.mute = false;
+            fuenteCarreta.loop = true;
 
             if (!fuenteCarreta.isPlaying)
             {
@@ -594,7 +684,7 @@ public class RadioGame : MonoBehaviour
 
         if (!debeSonar && fuenteCarreta.volume <= 0.001f && fuenteCarreta.isPlaying)
         {
-            fuenteCarreta.Pause();
+            fuenteCarreta.Stop();
         }
     }
 
@@ -650,6 +740,11 @@ public class RadioGame : MonoBehaviour
 
 #if UNITY_EDITOR
     private void OnValidate()
+    {
+        CargarClipsEnEditorSiFaltan();
+    }
+
+    private void CargarClipsEnEditorSiFaltan()
     {
         if (cancionPrologo == null)
         {

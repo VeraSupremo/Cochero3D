@@ -170,6 +170,10 @@ public class CrazyCarriageController : MonoBehaviour
     private float timerGuardadoSeguro = 0f;
     private float timerEnAire = 0f;
     private float timerVolcado = 0f;
+    private float slowSpeedBase = 4f;
+    private float mediumSpeedBase = 10f;
+    private float fastSpeedBase = 19f;
+    private float multiplicadorVelocidadLunar = 1f;
     private Coroutine corrutinaParpadeoActual = null;
 
     // =========================================================================
@@ -189,6 +193,10 @@ public class CrazyCarriageController : MonoBehaviour
 
         // Auto-protección: Si Unity deserializó valores en 0 desde escenas existentes
         VerificarValoresPorDefecto();
+
+        slowSpeedBase = slowSpeed;
+        mediumSpeedBase = mediumSpeed;
+        fastSpeedBase = fastSpeed;
 
         remainingSprintUses = maxSprintUses;
         AutoFindReferences();
@@ -869,6 +877,69 @@ public class CrazyCarriageController : MonoBehaviour
         EjecutarRespawnPorCaidaOVolcamiento(razon);
     }
 
+    /// <summary>
+    /// Teletransporta el carruaje (caballos y carroza) a un punto específico del mapa (ej. "Origen"),
+    /// deteniendo por completo su velocidad e inercia actual y adaptándolo al nivel del suelo.
+    /// </summary>
+    public void TeletransportarAPunto(Vector3 posicionDestino, Quaternion rotacionDestino)
+    {
+        if (corrutinaParpadeoActual != null)
+        {
+            StopCoroutine(corrutinaParpadeoActual);
+            corrutinaParpadeoActual = null;
+        }
+        estaRespawnando = false;
+
+        currentSpeed = 0f;
+        targetMaxSpeed = 0f;
+        spacePressCount = 0;
+        isDrifting = false;
+        SetStage(MovementStage.Detenido);
+
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        timerEnAire = 0f;
+        timerVolcado = 0f;
+
+        Vector3 posCaballos = posicionDestino;
+        if (ObtenerDatosSuelo(posCaballos + Vector3.up * 2f, out RaycastHit hitSuelo))
+        {
+            posCaballos.y = hitSuelo.point.y + offsetRealCaballosY;
+        }
+
+        currentYaw = rotacionDestino.eulerAngles.y;
+        Quaternion rotCaballos = Quaternion.Euler(0f, currentYaw, 0f);
+
+        transform.position = posCaballos;
+        transform.rotation = rotCaballos;
+
+        if (rb != null)
+        {
+            rb.position = posCaballos;
+            rb.rotation = rotCaballos;
+        }
+
+        currentMoveDirection = GetWorldForward();
+
+        if (carrozaTransform != null)
+        {
+            Vector3 posCarroza = posCaballos - (currentMoveDirection * hitchDistance);
+            if (ObtenerDatosSuelo(posCarroza + Vector3.up * 2f, out RaycastHit hitCarroza))
+            {
+                posCarroza.y = hitCarroza.point.y + offsetRealCarrozaY;
+            }
+            carrozaTransform.position = posCarroza;
+            UpdateCarriageTrailer(true);
+        }
+
+        Physics.SyncTransforms();
+        GuardarPosicionSeguraActual();
+    }
+
     private IEnumerator CorrutinaParpadeoDano()
     {
         estaRespawnando = true;
@@ -1017,6 +1088,29 @@ public class CrazyCarriageController : MonoBehaviour
             case MovementStage.Lento: targetMaxSpeed = slowSpeed; break;
             case MovementStage.Medio: targetMaxSpeed = mediumSpeed; break;
             case MovementStage.GalopeRapido: targetMaxSpeed = fastSpeed; break;
+        }
+    }
+
+    /// <summary>
+    /// Modifica la velocidad base del jugador desde el sistema de fases lunares
+    /// (por ejemplo, aumentando la velocidad en Luna Llena) sin perder los valores originales.
+    /// </summary>
+    public void AplicarMultiplicadorVelocidadLunar(float multiplicador)
+    {
+        multiplicadorVelocidadLunar = Mathf.Max(0.2f, multiplicador);
+        slowSpeed = slowSpeedBase * multiplicadorVelocidadLunar;
+        mediumSpeed = mediumSpeedBase * multiplicadorVelocidadLunar;
+        fastSpeed = fastSpeedBase * multiplicadorVelocidadLunar;
+
+        if (!trucoVelocidadMaximaInfinita)
+        {
+            switch (currentStage)
+            {
+                case MovementStage.Detenido: targetMaxSpeed = 0f; break;
+                case MovementStage.Lento: targetMaxSpeed = slowSpeed; break;
+                case MovementStage.Medio: targetMaxSpeed = mediumSpeed; break;
+                case MovementStage.GalopeRapido: targetMaxSpeed = fastSpeed; break;
+            }
         }
     }
 

@@ -126,8 +126,23 @@ public class CameraTopDown : MonoBehaviour
                 if (otra.clearFlags == CameraClearFlags.Depth && otra.depth > cam.depth) continue;
 
                 otra.enabled = false;
-                AudioListener listenerExtra = otra.GetComponent<AudioListener>();
-                if (listenerExtra != null) listenerExtra.enabled = false;
+            }
+
+            // Garantizar que exista únicamente UN AudioListener activo (en la Main Camera)
+            // para evitar conflictos de audio con MiniMapCamera u otras cámaras de la escena
+            AudioListener listenerPrincipal = GetComponent<AudioListener>();
+            if (listenerPrincipal != null)
+            {
+                listenerPrincipal.enabled = true;
+                AudioListener[] todosListeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Include);
+                for (int i = 0; i < todosListeners.Length; i++)
+                {
+                    AudioListener extra = todosListeners[i];
+                    if (extra != null && extra != listenerPrincipal)
+                    {
+                        extra.enabled = false;
+                    }
+                }
             }
         }
 
@@ -144,6 +159,25 @@ public class CameraTopDown : MonoBehaviour
             return;
         }
 
+        distanciaActualSuavizada = distanciaDetras;
+
+        Vector3 dirAdelante = ObtenerDireccionAdelanteVehiculo();
+        anguloYawActual = Quaternion.LookRotation(dirAdelante, Vector3.up).eulerAngles.y;
+
+        ActualizarTransformDeCamara(true);
+    }
+
+    /// <summary>
+    /// Reposiciona instantáneamente la cámara detrás del carruaje (ej. al volver al punto Origen tras un cambio de fase lunar).
+    /// </summary>
+    public void ReposicionarAlObjetivoInmediatamente()
+    {
+        if (target == null) BuscarObjetivoAutomaticamente();
+        if (target == null) return;
+
+        offsetMouseX = 0f;
+        offsetMouseY = 0f;
+        desvioActualPorEdificio = Vector3.zero;
         distanciaActualSuavizada = distanciaDetras;
 
         Vector3 dirAdelante = ObtenerDireccionAdelanteVehiculo();

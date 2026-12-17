@@ -316,7 +316,7 @@ public class GameManager : MonoBehaviour
     {
         if (radioGame != null) return;
 
-        radioGame = RadioGame.Instance != null ? RadioGame.Instance : FindAnyObjectByType<RadioGame>();
+        radioGame = RadioGame.Instance != null ? RadioGame.Instance : FindAnyObjectByType<RadioGame>(FindObjectsInactive.Include);
         if (radioGame == null)
         {
             GameObject objRadio = new GameObject("RadioGame");
@@ -702,11 +702,9 @@ public class GameManager : MonoBehaviour
     {
         nightsInCurrentPhase++;
 
-        int requiredNights = 1;
-        if (currentMoonPhase == MoonPhase.Waxing || currentMoonPhase == MoonPhase.Third)
-        {
-            requiredNights = 3;
-        }
+        // Cada una de las 4 fases dura 1 ciclo (~7 minutos reales):
+        // Luna Nueva -> Cuarto Creciente -> Luna Llena -> Cuarto Menguante -> Luna Nueva
+        const int requiredNights = 1;
 
         if (nightsInCurrentPhase >= requiredNights)
         {
@@ -721,5 +719,11 @@ public class GameManager : MonoBehaviour
             nightsInCurrentPhase = 0;
             Debug.Log("[GameManager] El ciclo avanzó a la Fase Lunar: " + currentMoonPhase);
         }
+    }
+
+    public void EstablecerFaseLunar(MoonPhase nuevaFase)
+    {
+        currentMoonPhase = nuevaFase;
+        nightsInCurrentPhase = 0;
     }
 }

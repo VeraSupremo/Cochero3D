@@ -41,11 +41,11 @@ public class IndicadorFaseLunarHUD : MonoBehaviour
     [Tooltip("Profundidad Z local de la luna activa frente al fondo del marco (más negativo = por delante del fondo)")]
     public float profundidadZLuna = -38f;
 
-    [Tooltip("Voltea 180° en Y los iconos de las fases lunares respecto al marco (sin rotar el marco)")]
-    public bool invertirCaraLunas = true;
+    [Tooltip("Voltea 180° en Y los iconos de las fases lunares (desactivado para mostrar la cara frontal con cráteres y brillo en lugar de la tapa trasera blanca)")]
+    public bool invertirCaraLunas = false;
 
-    [Tooltip("Rotación Z extra en grados para los 4 iconos de fases lunares (ej. 180 si quieres invertirlos arriba/abajo)")]
-    public float rotacionExtraZIconos = 0f;
+    [Tooltip("Rotación Z extra en grados para los 4 iconos de fases lunares (180 para voltearlos derecho manteniendo su cara frontal hacia la cámara)")]
+    public float rotacionExtraZIconos = 180f;
 
     [Header("3. Referencias del Sistema (Auto-detectadas)")]
     public SistemaFasesLunares sistemaFasesLunares;
@@ -107,7 +107,9 @@ public class IndicadorFaseLunarHUD : MonoBehaviour
 
         if (sistemaFasesLunares == null)
         {
-            sistemaFasesLunares = FindAnyObjectByType<SistemaFasesLunares>();
+            sistemaFasesLunares = SistemaFasesLunares.InstanciaActiva != null
+                ? SistemaFasesLunares.InstanciaActiva
+                : FindAnyObjectByType<SistemaFasesLunares>();
         }
 
         if (camaraUI3D == null)
@@ -156,17 +158,26 @@ public class IndicadorFaseLunarHUD : MonoBehaviour
         modelosAlineados = true;
     }
 
-    private void ActualizarFaseLunarVisual(bool forzar)
+    /// <summary>
+    /// Actualiza de inmediato el icono 3D mostrado dentro del marco para una fase lunar específica.
+    /// </summary>
+    public void EstablecerFase(MoonPhase faseObjetivo)
     {
-        MoonPhase faseObjetivo = ObtenerFaseActual();
-        if (!forzar && faseObjetivo == faseMostradaActual) return;
-
+        AutoDetectarReferencias();
         faseMostradaActual = faseObjetivo;
 
         if (lunaNuevaPivot != null) lunaNuevaPivot.gameObject.SetActive(faseObjetivo == MoonPhase.New);
         if (cuartoCrecientePivot != null) cuartoCrecientePivot.gameObject.SetActive(faseObjetivo == MoonPhase.Waxing);
         if (lunaLlenaPivot != null) lunaLlenaPivot.gameObject.SetActive(faseObjetivo == MoonPhase.Full);
         if (cuartoMenguantePivot != null) cuartoMenguantePivot.gameObject.SetActive(faseObjetivo == MoonPhase.Third);
+    }
+
+    private void ActualizarFaseLunarVisual(bool forzar)
+    {
+        MoonPhase faseObjetivo = ObtenerFaseActual();
+        if (!forzar && faseObjetivo == faseMostradaActual) return;
+
+        EstablecerFase(faseObjetivo);
     }
 
     private MoonPhase ObtenerFaseActual()

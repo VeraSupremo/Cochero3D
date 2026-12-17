@@ -83,8 +83,12 @@ public class GlobalTimeManager : MonoBehaviour
                 isTimePaused = true;
             }
 
-            //Aquí es donde realmente el juego ejecuta el cambio de noche y fase lunar
-            if (GameManager.Instance != null)
+            // Si SistemaFasesLunares está activo avanzando automáticamente en Talca Actual, él controla el cambio tras las 3 campanadas
+            bool controladoPorFasesLunares = SistemaFasesLunares.InstanciaActiva != null &&
+                                             SistemaFasesLunares.InstanciaActiva.enabled &&
+                                             SistemaFasesLunares.InstanciaActiva.avanzarAutomaticamente;
+
+            if (!controladoPorFasesLunares && GameManager.Instance != null)
             {
                 GameManager.Instance.AdvanceMoonPhase();
             }

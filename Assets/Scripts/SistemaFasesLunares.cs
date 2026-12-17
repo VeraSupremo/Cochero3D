@@ -230,6 +230,9 @@ public class SistemaFasesLunares : MonoBehaviour
     private bool iluminacionEnTransicion = false;
     private bool esEscenaPermitidaCache = false;
     private Color colorCieloActualCache = Color.gray;
+    private IndicadorFaseLunarHUD indicadorHudCache;
+
+    public static SistemaFasesLunares InstanciaActiva { get; private set; }
 
     // Respaldo de niebla previa
     private bool nieblaOriginalActiva;
@@ -247,6 +250,8 @@ public class SistemaFasesLunares : MonoBehaviour
             enabled = false;
             return;
         }
+
+        InstanciaActiva = this;
     }
 
     private void Reset()
@@ -261,7 +266,15 @@ public class SistemaFasesLunares : MonoBehaviour
         if (Application.isPlaying && enabled)
         {
             SincronizarTiempoConGlobalTimeManager();
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.EstablecerFaseLunar(faseActual);
+            }
             AplicarFaseLunar(faseActual, inmediato: false);
+        }
+        else
+        {
+            NotificarIndicadorHUD(faseActual);
         }
     }
 
@@ -307,6 +320,8 @@ public class SistemaFasesLunares : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (InstanciaActiva == this) InstanciaActiva = null;
+
         if (skyboxOriginal != null && RenderSettings.skybox == skyboxInstancia)
         {
             RenderSettings.skybox = skyboxOriginal;
@@ -330,28 +345,33 @@ public class SistemaFasesLunares : MonoBehaviour
     private void Update()
     {
         if (!esEscenaPermitidaCache) return;
+
+        // Detectar cambio manual desde Inspector o GameManager incluso si el juego está en pausa
+        if (!cambioDeFaseEnProgreso)
+        {
+            if (faseActual != ultimaFaseAplicada)
+            {
+                segundosTranscurridosEnFase = 0f;
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.EstablecerFaseLunar(faseActual);
+                }
+                AplicarFaseLunar(faseActual, inmediato: false);
+            }
+            else if (GameManager.Instance != null && GameManager.Instance.currentMoonPhase != ultimaFaseAplicada)
+            {
+                faseActual = GameManager.Instance.currentMoonPhase;
+                segundosTranscurridosEnFase = 0f;
+                AplicarFaseLunar(faseActual, inmediato: false);
+            }
+        }
+
         if (Time.timeScale <= 0.0001f) return;
 
         // Tecla opcional de prueba para disparar el cambio con las 3 campanadas
         if (!cambioDeFaseEnProgreso && teclaPruebaSiguienteFase != KeyCode.None && SePresionoTeclaPrueba())
         {
             IniciarCambioDeFaseConCampanas();
-        }
-
-        // Detectar cambio manual desde Inspector o GameManager (cuando no hay corrutina en curso)
-        if (!cambioDeFaseEnProgreso)
-        {
-            if (GameManager.Instance != null && GameManager.Instance.currentMoonPhase != ultimaFaseAplicada)
-            {
-                faseActual = GameManager.Instance.currentMoonPhase;
-                segundosTranscurridosEnFase = 0f;
-                AplicarFaseLunar(faseActual, inmediato: false);
-            }
-            else if (faseActual != ultimaFaseAplicada)
-            {
-                segundosTranscurridosEnFase = 0f;
-                AplicarFaseLunar(faseActual, inmediato: false);
-            }
         }
 
         // Temporizador continuo: 7 minutos en juego normal, o segundos reducidos solo en Editor/Desarrollo si está marcado
@@ -732,7 +752,21 @@ public class SistemaFasesLunares : MonoBehaviour
             imagenTintePantalla.gameObject.SetActive(usarTinte);
         }
 
+        NotificarIndicadorHUD(fase);
+
         Debug.Log($"[SistemaFasesLunares] Fase activa: {cfg.nombreFase} (Velocidad x{cfg.multiplicadorVelocidadBase:F2})");
+    }
+
+    private void NotificarIndicadorHUD(MoonPhase fase)
+    {
+        if (indicadorHudCache == null)
+        {
+            indicadorHudCache = FindAnyObjectByType<IndicadorFaseLunarHUD>();
+        }
+        if (indicadorHudCache != null)
+        {
+            indicadorHudCache.EstablecerFase(fase);
+        }
     }
 
     // =========================================================================

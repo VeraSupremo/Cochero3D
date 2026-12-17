@@ -29,11 +29,18 @@ public class MicroMovilController : MonoBehaviour
     [Tooltip("Eje local del modelo que apunta hacia el techo (en los FBX de micro desde Blender es Z+)")]
     public SplineComponent.AlignAxis ejeSuperiorModelo = SplineComponent.AlignAxis.ZAxis;
 
+    [Header("Múltiples Micros en el Recorrido")]
+    [Tooltip("Cantidad de micros adicionales iguales que se generan repartidas por el mismo recorrido (ej. 3 = 4 micros en total)")]
+    [Range(0, 8)]
+    public int copiasAdicionalesEnRecorrido = 3;
+
     private SplineAnimate splineAnimate;
     private Quaternion rotacionBaseEjes = Quaternion.identity;
     private Quaternion rotacionSuavizadaActual = Quaternion.identity;
     private Vector3 posicionAnterior;
     private bool rotacionInicializada = false;
+    private bool esCopiaGenerada = false;
+    private static bool bloqueandoCreacionCopias = false;
 
     private void Awake()
     {
@@ -50,6 +57,14 @@ public class MicroMovilController : MonoBehaviour
         ConfigurarSplineAnimate();
         rotacionInicializada = false;
         posicionAnterior = transform.position;
+    }
+
+    private void Start()
+    {
+        if (!esCopiaGenerada && !bloqueandoCreacionCopias && copiasAdicionalesEnRecorrido > 0)
+        {
+            GenerarMicrosAdicionalesEnRecorrido();
+        }
     }
 
     private void OnValidate()
@@ -141,6 +156,46 @@ public class MicroMovilController : MonoBehaviour
         rb.isKinematic = true;
         rb.useGravity = false;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+    }
+
+    /// <summary>
+    /// Crea copias adicionales de la misma micro distribuidas equitativamente a lo largo del Spline.
+    /// </summary>
+    private void GenerarMicrosAdicionalesEnRecorrido()
+    {
+        if (splineAnimate == null || splineAnimate.Container == null) return;
+
+        bloqueandoCreacionCopias = true;
+        try
+        {
+            int totalMicros = 1 + copiasAdicionalesEnRecorrido;
+            float offsetBase = splineAnimate.StartOffset;
+
+            for (int i = 1; i <= copiasAdicionalesEnRecorrido; i++)
+            {
+                GameObject copia = Instantiate(gameObject, transform.parent);
+                copia.name = $"{gameObject.name}_Movil_{i + 1}";
+
+                if (copia.TryGetComponent(out MicroMovilController controladorCopia))
+                {
+                    controladorCopia.esCopiaGenerada = true;
+                    controladorCopia.copiasAdicionalesEnRecorrido = 0;
+                    controladorCopia.rotacionInicializada = false;
+                    controladorCopia.ConfigurarSplineAnimate();
+                }
+
+                if (copia.TryGetComponent(out SplineAnimate animateCopia))
+                {
+                    float offsetRepartido = Mathf.Repeat(offsetBase + ((float)i / totalMicros), 1f);
+                    animateCopia.StartOffset = offsetRepartido;
+                    animateCopia.Restart(animateCopia.PlayOnAwake);
+                }
+            }
+        }
+        finally
+        {
+            bloqueandoCreacionCopias = false;
+        }
     }
 
     private void ActualizarRotacionBaseEjes()
